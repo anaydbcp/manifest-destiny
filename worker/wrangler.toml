@@ -1,0 +1,26 @@
+# Manifest Destiny: serves the built game and hosts one GameRoom Durable Object per room.
+name = "manifest-destiny"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# No anonymous usage telemetry from Wrangler.
+send_metrics = false
+
+# The game client (Vite) builds into ../dist from the repo root.
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# /room routes always go to the Worker, never to a static file or index.html.
+run_worker_first = ["/room", "/room/*"]
+
+[[durable_objects.bindings]]
+name = "GAME_ROOM"
+class_name = "GameRoom"
+
+# SQLite-backed Durable Objects are the only kind on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+[observability]
+enabled = true
