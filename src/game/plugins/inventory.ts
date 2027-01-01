@@ -17,7 +17,8 @@ const shortMat = (id: string) => id.replace(/^\w+\./, '');
  * On the planet: I opens the inventory, J the gun workbench (B is already board / get out), and H
  * the colony build menu when you're near the colony. In the build menu: 1-9 pick a piece, X
  * rotates, Enter builds at the cursor in front of you, Delete removes the piece under it, 0 puts
- * your backpack materials into colony storage (host only for now), H or Esc closes.
+ * your backpack materials into colony storage, H or Esc closes. Clients' builds, removals and
+ * deposits go to the host, and everyone's view follows the host's colony broadcasts.
  */
 export function install(ctx: GamePluginContext): GamePluginHandle {
   const { surface, planetId } = ctx;
@@ -97,32 +98,44 @@ export function install(ctx: GamePluginContext): GamePluginHandle {
     if (e.code === 'Delete' || e.code === 'Backspace') {
       const p = pieceAt(cell);
       if (!p) return toast('Nothing to remove there.', 'info');
-      if (!ctx.net.isAuthority) return toast('Only the host can remove pieces for now.', 'warn');
-      if (c.remove(p.id)) view()?.sync();
+      void colonies.removeRequest(c.id, p.id).then((ok) => (ok ? view()?.sync() : toast(`Couldn't remove the ${PIECES[p.kind].name}.`, 'bad')));
     }
   };
 
-  /** Host: move the local player's backpack materials into colony storage. */
+  /** Move the local player's backpack materials into colony storage (through the host). */
   const deposit = () => {
     const c = colony();
     if (!c) return;
-    if (!ctx.net.isAuthority) return toast('Only the host can stock the colony for now.', 'warn');
-    const mats = loot.inv.takeMaterials(loot.me);
-    const total = Object.values(mats).reduce((a, b) => a + b, 0);
-    if (!total) return toast('Your backpack has no materials.', 'info');
-    c.deposit(mats);
-    bus.emit('loot:inventory', { playerId: loot.me, save: loot.inv.getState() });
-    toast(`Stored ${Object.entries(mats).map(([k, v]) => `${v} ${shortMat(k)}`).join(', ')} in the colony.`, 'good');
+    void colonies.depositRequest(c.id).then((mats) => {
+      const list = Object.entries(mats).filter(([, n]) => n > 0);
+      if (!list.length) return toast('Your backpack has no materials.', 'info');
+      toast(`Stored ${list.map(([k, v]) => `${v} ${shortMat(k)}`).join(', ')} in the colony.`, 'good');
+    }).catch(() => toast('Storing materials failed.', 'bad'));
   };
+
+  // The host answers deposit requests from loot/'s backpacks, then re-sends inventories.
+  if (ctx.net.isAuthority) {
+    colonies.takeMaterials = (playerId) => {
+      const mats = loot.inv.takeMaterials(playerId);
+      loot.syncAll();
+      return mats;
+    };
+  }
 
   addEventListener('keydown', onKey);
   // Surface.ts doesn't redraw the colony when pieces change; keep the view current.
-  const sync = () => view()?.sync();
+  // On clients the colony can arrive with the host's broadcast after landing; Surface only looks
+  // for it at landing and on conquest, so ask it again (showColony is a no-op once shown).
+  const sync = () => {
+    (surface as unknown as { showColony?: () => void }).showColony?.();
+    view()?.sync();
+  };
   const offs = [
     bus.on('building:placed', sync),
     bus.on('building:removed', sync),
     bus.on('building:pieceDestroyed', sync),
     bus.on('building:colonyRetaken', sync),
+    bus.on('building:synced', sync),
     bus.on('building:refused', ({ reason }) => building && toast(`Can't build: ${reason}`, 'bad')),
   ];
 
@@ -152,6 +165,7 @@ export function install(ctx: GamePluginContext): GamePluginHandle {
     dispose() {
       removeEventListener('keydown', onKey);
       offs.forEach((o) => o());
+      if (ctx.net.isAuthority) colonies.takeMaterials = null;
       if (screens.isOpen) input.lock();
       screens.dispose();
       view()?.showGhost(null, null);

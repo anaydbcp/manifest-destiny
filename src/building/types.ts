@@ -89,6 +89,8 @@ declare module '../core/EventBus' {
     'building:storage': { colony: string; storage: Record<string, number> };
     'building:stability': { colony: string; stability: number };
     'building:beaconChanged': { colony: string; planet: string; beacon: boolean };
+    /** Every machine: colony state was replaced from a save or the host's broadcast; redraw views. */
+    'building:synced': { colonies: string[] };
     'building:raidWarning': { colony: string; planet: string; source: RaidSource; eta: number };
     'building:raidStarted': { colony: string; raid: Raid };
     'building:raidEnded': { colony: string; source: RaidSource; defended: boolean };

@@ -9,7 +9,8 @@ Two headless players, each in its own worker thread with its own copy of the gam
 5. **Goon attack:** forced attack; the joiner sees the meter and the goons through net sync, then CLEARED.
 6. **Loot:** a vault roll; the joiner picks up one of its drops through the host.
 7. **Save and reload:** host saves to the room, loses progress, reloads; objectives and star map come back. The joiner can't save.
-8. **Cross-folder events:** `puzzles:solved` and `npcs:questDone` complete objective stages, and an escaped space tail raids the colony (the FIX cards from the event audit).
+8. **Colony from a client:** the joiner sees the host's colony, builds a piece, removes it and stores backpack materials, all through the host, and its Colony object updates live.
+9. **Cross-folder events:** `puzzles:solved` and `npcs:questDone` complete objective stages, and an escaped space tail raids the colony (the FIX cards from the event audit).
 9. **Game plugins:** `src/game/plugins/ambient.ts` runs weather and day/night on both machines, and `src/game/plugins/space.ts` routes a star map encounter (which the game scene answers with 'avoided') to the space director, so pirates fight the ship and the joiner sees it.
 
 ```

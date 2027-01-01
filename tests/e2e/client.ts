@@ -268,6 +268,51 @@ async function main(): Promise<void> {
   }
   if (role === 'host') await waitFlag('J:done', 10_000);
 
+  // ---------------------------------------------------------------- colony: client builds, removes and deposits
+  step = 'colony';
+  {
+    const cm = new ColonyManager();
+    const offNet = cm.attachNet();
+    if (role === 'host') {
+      const c = cm.found('planet.kessrel');
+      c.deposit({ 'mat.alloy': 60, 'mat.fiber': 40, 'mat.crystal': 20 });
+      let deposits = 0;
+      cm.takeMaterials = (pid): Record<string, number> => {
+        if (pid === 'local' || pid === net.selfId) return {};
+        deposits++;
+        return { 'mat.alloy': 5 };
+      };
+      let pumping = true;
+      void (async () => { while (pumping) { cm.update(0.25); await sleep(50); } })();
+      signal('colony-founded');
+      await waitFlag('J:colony', 20_000);
+      pumping = false;
+      check(deposits === 1, 'host took the joiner\'s backpack materials for the colony', `${deposits} deposits, alloy ${c.state.storage['mat.alloy'] ?? 0}`);
+    } else {
+      await waitFlag('colony-founded', 20_000);
+      check(await until(() => !!cm.byPlanet('planet.kessrel'), 5000), 'joiner sees the host\'s colony through its broadcast');
+      const c = cm.byPlanet('planet.kessrel');
+      if (c) {
+        const before = c.state.pieces.length;
+        // First free cell the generator fits in.
+        let cell: [number, number] | null = null;
+        for (let x = 0; x < 16 && !cell; x++) for (let z = 0; z < 16 && !cell; z++) if (!c.canPlace('generator', [x, z], 0)) cell = [x, z];
+        const ok = cell ? await cm.request(c.id, 'generator', cell, 0) : false;
+        check(ok, 'joiner builds a generator through the host', cell ? cell.join(',') : 'no free cell');
+        check(await until(() => c.state.pieces.length > before, 4000), 'the same Colony object on the joiner shows the new piece (not frozen)', `${before} → ${c.state.pieces.length}`);
+        const gen = c.state.pieces.find((p) => p.kind === 'generator');
+        const removed = gen ? await cm.removeRequest(c.id, gen.id) : false;
+        check(removed, 'joiner removes a piece through the host');
+        check(await until(() => !c.state.pieces.some((p) => p.id === gen?.id), 4000), 'joiner sees the removal');
+        const stored = await cm.depositRequest(c.id);
+        check(stored['mat.alloy'] === 5, 'joiner stores backpack materials through the host', JSON.stringify(stored));
+      }
+      signal('J:colony');
+    }
+    offNet();
+    cm.dispose();
+  }
+
   // ---------------------------------------------------------------- cross-folder events (FIX cards from the event audit)
   step = 'events';
   if (role === 'host') {
