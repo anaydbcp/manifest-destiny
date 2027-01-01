@@ -23,7 +23,7 @@ const d = new GoonDirector({ rules: fastGoonRules(), crew: () => crew, rng });
 d.linkUi();
 const step = (s: number) => { for (let t = 0; t < s; t += 1 / 60) { d.update(1 / 60); enemies.update(1 / 60); } };
 const killAll = () => { for (const e of [...enemies.all()]) if (!e.isDead) enemies.damage(e.id, 1e6, 'test'); step(0.1); };
-const ok = (c: boolean, msg: string) => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}`); if (!c) process.exitCode = 1; };
+const ok = (c: boolean, msg: string) => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}`); if (!c) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1; };
 
 bus.emit('goons:landed', {});
 // 1. Looting during landing grace does nothing; after grace it starts an attack.
