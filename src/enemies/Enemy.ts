@@ -128,26 +128,30 @@ export class Enemy {
     if (!assets.has(this.def.model)) return;
     try {
       const gltf = await assets.loadGLTF(this.def.model);
-      const model = await assets.instance(this.def.model);
-      fitToHeight(model, this.tuning.height);
+      const creature = await assets.instance(this.def.model);
+      fitToHeight(creature, this.tuning.height);
+      // Mount extras on an unscaled container so they don't inherit the creature's scale.
+      const model = new THREE.Group();
+      model.add(creature);
       if (this.def.riderModel && assets.has(this.def.riderModel)) {
         const rider = await assets.instance(this.def.riderModel);
-        fitToHeight(rider, 1.6);
-        rider.position.y = this.tuning.height * 0.7;
+        fitToHeight(rider, 1.5);
+        rider.position.y += this.tuning.height * 0.6;
         model.add(rider);
       }
       if (this.def.gunModel && assets.has(this.def.gunModel)) {
         const gun = await assets.instance(this.def.gunModel);
         fitToHeight(gun, 0.25);
-        gun.position.set(0.3, this.tuning.height * 0.6, 0.35);
+        gun.position.add(new THREE.Vector3(0.3, this.tuning.height * 0.6, 0.35));
         model.add(gun);
       }
+      if (this.isDead) return;
       this.object.remove(this.body);
       this.body = model;
       this.object.add(model);
       model.traverse((o) => (o.userData.enemyId = this.id));
       if (gltf.animations.length) {
-        this.mixer = new THREE.AnimationMixer(model);
+        this.mixer = new THREE.AnimationMixer(creature);
         for (const clip of gltf.animations) this.clips.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
       }
     } catch (err) {
@@ -202,10 +206,14 @@ export class Enemy {
   }
 }
 
+/** Scale a model to a height and stand its lowest point on y = 0. */
 function fitToHeight(obj: THREE.Object3D, height: number): void {
   const box = new THREE.Box3().setFromObject(obj);
   const h = box.max.y - box.min.y;
-  if (h > 1e-3) obj.scale.multiplyScalar(height / h);
+  if (h <= 1e-3) return;
+  const k = height / h;
+  obj.scale.multiplyScalar(k);
+  obj.position.y -= box.min.y * k;
 }
 
 /** Toon-shaded stand-in body so the game is playable before the W1 asset catalog lands. */
