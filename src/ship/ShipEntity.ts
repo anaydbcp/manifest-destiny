@@ -19,23 +19,8 @@ export class ShipEntity implements NetEntity<Json, Json> {
     this.flame = flame;
     this.object.add(this.model);
     parent.add(this.object);
-    void this.loadKitModel();
   }
 
-  /** Swap in a Kenney Space Kit / Ultimate Space Kit ship if the manifest has one tagged `ship`. */
-  private async loadKitModel(): Promise<void> {
-    const { assets } = await import('../core/Assets');
-    const id = assets.find({ tag: 'ship' })[0];
-    if (!id) return;
-    const obj = await assets.instance(id);
-    if (obj.name === 'placeholder') return;
-    const box = new THREE.Box3().setFromObject(obj);
-    const size = box.getSize(new THREE.Vector3()).length();
-    obj.scale.setScalar(9 / Math.max(size, 0.01));
-    this.object.remove(this.model);
-    this.model = obj;
-    this.object.add(obj);
-  }
 
   getState(): Json {
     return this.sim.getState() as unknown as Json;
