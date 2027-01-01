@@ -8,6 +8,13 @@ import { GoonMeter } from './GoonMeter';
 import { PauseMenu } from './PauseMenu';
 import { toast } from './widgets';
 import './events';
+import { installTheme } from './theme';
+import { Subtitles } from './Subtitles';
+import { installAudioHooks } from '../audio';
+
+// Theme and sounds apply to every screen, the lobby included, as soon as ui/ loads at boot.
+installTheme();
+installAudioHooks();
 
 export * from './events';
 export * from './settings';
@@ -15,6 +22,8 @@ export * from './styles';
 export * from './widgets';
 export * from './sound';
 export { h, uiRoot } from './dom';
+export { installTheme, safeColor, SAFE_COLORS } from './theme';
+export { Subtitles };
 export { Hud, ObjectivePanel, GoonMeter, PauseMenu };
 
 export interface GameUI {
@@ -22,6 +31,7 @@ export interface GameUI {
   objectives: ObjectivePanel;
   goonMeter: GoonMeter;
   menu: PauseMenu;
+  subtitles: Subtitles;
   dispose(): void;
 }
 
@@ -33,15 +43,17 @@ export function createUI(input: InputManager, isHost: () => boolean = () => true
   const objectives = new ObjectivePanel().mount(root);
   const goonMeter = new GoonMeter().mount(root);
   const menu = new PauseMenu(input, isHost).mount(root);
+  const subtitles = new Subtitles().mount(root);
   const offToast = bus.on('ui:toast', (t) => toast(t.text, t.kind, t.ms));
   return {
-    hud, objectives, goonMeter, menu,
+    hud, objectives, goonMeter, menu, subtitles,
     dispose() {
       offToast();
       hud.dispose();
       objectives.dispose();
       goonMeter.dispose();
       menu.dispose();
+      subtitles.dispose();
     },
   };
 }
