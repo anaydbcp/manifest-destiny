@@ -198,9 +198,31 @@ async function swapInKitProps(def: PlanetDef, l: PlanetLayout, group: THREE.Grou
     if (l.slots.some((s) => Math.hypot(s.x - x, s.z - z) < s.radius + 3)) continue;
     const obj = await assets.instance(id);
     if (obj.name === 'placeholder') return;
-    obj.position.set(x, sampleHeight(l, x, z), z);
     obj.rotation.y = rng() * 6;
     obj.scale.setScalar(2 + rng() * 2);
+    if (!settleOnGround(obj, l, x, z)) continue;
     group.add(obj);
   }
+}
+
+/**
+ * Put a prop's base on the terrain under its footprint: its lowest point at the lowest ground
+ * sample, so no corner floats. Returns false when the slope under it is too steep to look right
+ * (it would be buried deep on the uphill side), and the caller skips it.
+ */
+function settleOnGround(obj: THREE.Object3D, l: PlanetLayout, x: number, z: number): boolean {
+  obj.position.set(0, 0, 0);
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  if (box.isEmpty()) return false;
+  const size = box.getSize(new THREE.Vector3());
+  const hs: number[] = [];
+  for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]] as const) {
+    const px = x + box.min.x + size.x * u, pz = z + box.min.z + size.z * v;
+    hs.push(sampleHeight(l, px, pz));
+  }
+  const lo = Math.min(...hs), hi = Math.max(...hs);
+  if (hi - lo > Math.max(1.2, size.y * 0.35)) return false;
+  obj.position.set(x, lo - box.min.y - 0.05, z);
+  return true;
 }
