@@ -20,6 +20,8 @@ export class ColonyManager {
   private dirty = false;
   private syncT = 0;
   private offs: Array<() => void> = [];
+  /** Host: takes a player's backpack materials for `depositRequest` (the game wires it to loot/). */
+  takeMaterials: ((playerId: string) => Record<string, number>) | null = null;
   /** Host: raids owed by ships that tailed the crew and got away (seconds until the warning). */
   private tailRaids: Array<{ colony: string; t: number }> = [];
 
@@ -39,6 +41,8 @@ export class ColonyManager {
       bus.on('building:colonyFallen', () => (this.dirty = true)),
       bus.on('building:colonyRetaken', () => (this.dirty = true)),
       bus.on('building:raidWarning', () => (this.dirty = true)),
+      // A player who joins mid-game gets the colonies on the next broadcast.
+      bus.on('net:peerJoined', () => (this.dirty = true)),
       // A tail the crew ignored in space follows them home: their newest colony gets a pirate raid
       // a minute or two later.
       bus.on('space:tailEscaped', () => {
@@ -130,6 +134,19 @@ export class ColonyManager {
     return !!r?.ok;
   }
 
+  /** Remove a piece from any client (the host checks it). */
+  async removeRequest(colony: string, piece: string): Promise<boolean> {
+    if (net.isAuthority) return !!this.get(colony)?.remove(piece);
+    const r = (await net.hostCall('building:remove', { colony, piece })) as { ok?: boolean } | null;
+    return !!r?.ok;
+  }
+
+  /** Move this player's backpack materials into colony storage, from any client. */
+  async depositRequest(colony: string): Promise<Record<string, number>> {
+    const r = (await net.hostCall('building:deposit', { colony })) as { stored?: Record<string, number> } | null;
+    return r?.stored ?? {};
+  }
+
   attachNet(): () => void {
     const offs = [
       net.handle('building:place', (args) => {
@@ -140,6 +157,14 @@ export class ColonyManager {
       net.handle('building:remove', (args) => {
         const a = (args ?? {}) as { colony?: string; piece?: string };
         return { ok: !!(a.colony && a.piece && this.get(a.colony)?.remove(a.piece)) };
+      }),
+      net.handle('building:deposit', (args, from) => {
+        const a = (args ?? {}) as { colony?: string };
+        const c = a.colony ? this.get(a.colony) : undefined;
+        if (!c || c.state.status !== 'active' || !this.takeMaterials) return { ok: false, stored: {} };
+        const stored = this.takeMaterials(from || 'local');
+        if (Object.keys(stored).length) c.deposit(stored);
+        return { ok: true, stored };
       }),
       net.onEvent('building:state', (s) => {
         if (!net.isAuthority) this.setState(s);
@@ -156,13 +181,18 @@ export class ColonyManager {
   setState(s: unknown): void {
     const v = s as ReturnType<ColonyManager['getState']> | null;
     if (!v || v.v !== 1) return;
-    this.colonies.clear();
+    // Update colonies in place, so views holding a Colony keep seeing the live one.
+    const keep = new Set<string>();
     for (const st of v.colonies) {
       const { reputation, ...state } = st;
-      const c = new Colony(state.id, state.planet, state.name, state as ColonyState);
-      c.reputation = reputation ?? 0;
-      this.colonies.set(state.id, c);
+      keep.add(state.id);
+      const have = this.colonies.get(state.id);
+      if (have) have.state = state as ColonyState;
+      else this.colonies.set(state.id, new Colony(state.id, state.planet, state.name, state as ColonyState));
+      this.colonies.get(state.id)!.reputation = reputation ?? 0;
     }
+    for (const id of [...this.colonies.keys()]) if (!keep.has(id)) this.colonies.delete(id);
+    bus.emit('building:synced', { colonies: [...keep] });
   }
 
   dispose(): void {
