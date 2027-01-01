@@ -20,6 +20,8 @@ export class ColonyManager {
   private dirty = false;
   private syncT = 0;
   private offs: Array<() => void> = [];
+  /** Host: raids owed by ships that tailed the crew and got away (seconds until the warning). */
+  private tailRaids: Array<{ colony: string; t: number }> = [];
 
   constructor() {
     this.offs.push(
@@ -33,7 +35,40 @@ export class ColonyManager {
       bus.on('building:colonyFallen', () => (this.dirty = true)),
       bus.on('building:colonyRetaken', () => (this.dirty = true)),
       bus.on('building:raidWarning', () => (this.dirty = true)),
+      // A tail the crew ignored in space follows them home: their newest colony gets a pirate raid
+      // a minute or two later.
+      bus.on('space:tailEscaped', () => {
+        if (!net.isAuthority) return;
+        const target = this.newestActive();
+        if (target) this.tailRaids.push({ colony: target.id, t: 60 + Math.random() * 60 });
+      }),
     );
+  }
+
+  /** The most recently founded colony that is still standing. */
+  newestActive(): Colony | undefined {
+    let out: Colony | undefined;
+    for (const c of this.colonies.values()) if (c.state.status === 'active') out = c;
+    return out;
+  }
+
+  private stepTailRaids(dt: number): void {
+    for (const r of [...this.tailRaids]) {
+      r.t -= dt;
+      if (r.t > 0) continue;
+      const c = this.get(r.colony);
+      if (!c || c.state.status !== 'active') {
+        this.tailRaids.splice(this.tailRaids.indexOf(r), 1);
+        continue;
+      }
+      // Busy with another raid: try again shortly.
+      if (!c.warnRaid('pirates', 45)) {
+        r.t = 15;
+        continue;
+      }
+      this.tailRaids.splice(this.tailRaids.indexOf(r), 1);
+      bus.emit('starmap:colonyWarning', { colony: c.id, warning: { kind: 'raid', text: 'Pirates followed your ship here. Raid in 45 s' } });
+    }
   }
 
   /** Colony site at the landing zone, with its core. */
@@ -69,6 +104,7 @@ export class ColonyManager {
   update(dt: number): void {
     if (!net.isAuthority) return;
     for (const c of this.colonies.values()) c.update(dt);
+    this.stepTailRaids(dt);
     this.syncT -= dt;
     if (this.dirty && this.syncT <= 0) {
       this.syncT = 1;
