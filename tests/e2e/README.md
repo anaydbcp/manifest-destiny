@@ -9,6 +9,7 @@ Two headless players, each in its own worker thread with its own copy of the gam
 5. **Goon attack:** forced attack; the joiner sees the meter and the goons through net sync, then CLEARED.
 6. **Loot:** a vault roll; the joiner picks up one of its drops through the host.
 7. **Save and reload:** host saves to the room, loses progress, reloads; objectives and star map come back. The joiner can't save.
+8. **Cross-folder events:** `puzzles:solved` and `npcs:questDone` complete objective stages, and an escaped space tail raids the colony (the FIX cards from the event audit; these fail until those fixes merge).
 
 ```
 npx vite build --ssr tests/e2e/client.ts --outDir node_modules/.cache/e2e --emptyOutDir && node tests/e2e/run.mjs

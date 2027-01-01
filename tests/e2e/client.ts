@@ -18,6 +18,8 @@ import { GoonDirector, fastGoonRules } from '../../src/goons/GoonDirector';
 import { ObjectiveRunner } from '../../src/objectives/ObjectiveRunner';
 import { LootSystem } from '../../src/loot/LootSystem';
 import { saves } from '../../src/save';
+import { defs } from '../../src/data';
+import { ColonyManager } from '../../src/building/ColonyManager';
 import '../../src/ui/events';
 
 const me = role === 'host' ? 'H' : 'J';
@@ -259,6 +261,36 @@ async function main(): Promise<void> {
     signal('J:done');
   }
   if (role === 'host') await waitFlag('J:done', 10_000);
+
+  // ---------------------------------------------------------------- cross-folder events (FIX cards from the event audit)
+  step = 'events';
+  if (role === 'host') {
+    try {
+      defs.register('chain', { id: 'chain.e2e.events', planet: 'planet.thessa', name: 'Events', reward: 'loot.chain.thessa', stages: [
+        { id: 'e2e.puzzle', type: 'puzzle', title: 'Solve a co-op puzzle', targets: [{ id: 'puzzle.any', count: 1 }], reveal: '', checkpoint: false },
+        { id: 'e2e.npc', type: 'npcQuest', title: 'Help a villager', targets: [{ id: 'npcQuest.any', count: 1 }], reveal: '', checkpoint: false },
+      ] });
+      const ev = new ObjectiveRunner({ chain: 'chain.e2e.events', crew, save: false });
+      ev.start();
+      bus.emit('puzzles:solved', { id: 'e2e.pz', type: 'splitDoor', solo: false, reward: { lootRolls: 1, materials: 0 } } as never);
+      check(ev.stageIndex === 1, 'puzzles:solved (W7) completes a puzzle stage', `stage ${ev.stageIndex}`);
+      bus.emit('npcs:questDone', { id: 'e2e.q', type: 'escort', village: 'v', people: 'veyari' } as never);
+      check(ev.isDone, 'npcs:questDone (W9) completes a help-NPC stage', `stage ${ev.stageIndex}`);
+      ev.dispose();
+    } catch (err) { fail('objective events', err); }
+    try {
+      const colonies = new ColonyManager();
+      const c = colonies.found('planet.thessa');
+      colonies.setCrewPlanet('planet.obrun');
+      const warned: string[] = [];
+      const off = bus.on('building:raidWarning', (w) => { if (w.colony === c.id) warned.push(w.source); });
+      bus.emit('space:tailEscaped', { zone: 'pirate', at: Date.now() });
+      for (let t = 0; t < 130 && !warned.length; t += 0.5) colonies.update(0.5);
+      off();
+      check(warned[0] === 'pirates', 'an escaped space tail leads to a pirate raid on the colony', warned.join(', ') || 'no raid warning within 130 s');
+      colonies.dispose();
+    } catch (err) { fail('tail raid', err); }
+  }
   running = false;
   finish();
 }
