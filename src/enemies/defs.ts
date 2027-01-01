@@ -77,14 +77,16 @@ export function weaknessMult(def: EnemyDefLike, element: string | undefined): nu
 export function resolveTuning(def: EnemyDefLike): ResolvedTuning {
   const behavior = behaviorFor(def);
   const ranged = behavior === 'ranged';
+  // Boss defs from data/ (e.g. the Rootmother) carry no body size; give them boss scale, not player scale.
+  const boss = def.behavior === 'boss';
   return {
     behavior,
-    attackRange: def.attackRange ?? (ranged ? 18 : 2),
+    attackRange: def.attackRange ?? (ranged ? 18 : boss ? 3.5 : 2),
     attackCooldown: def.attackCooldown ?? (ranged ? 0.9 : 1.2),
     sightRange: def.sightRange ?? (behavior === 'passive' ? 14 : ranged ? 35 : 28),
     fleeAtHpFrac: def.fleeAtHpFrac ?? (behavior === 'passive' ? 1 : behavior === 'predator' ? 0.2 : 0.25),
-    radius: def.radius ?? 0.6,
-    height: def.height ?? 1.8,
+    radius: def.radius ?? (boss ? 1.8 : 0.6),
+    height: def.height ?? (boss ? 5 : 1.8),
     color: def.color ?? FACTION_COLORS[def.faction] ?? '#999999',
     accuracy: def.accuracy ?? 0.75,
   };
