@@ -1,0 +1,131 @@
+import { bus } from '../core/EventBus';
+import { defs } from '../data';
+import { net, type Json } from '../net';
+import { Colony } from './Colony';
+import type { ColonyState, PieceKind } from './types';
+
+/** Healing item the greenhouse grows (registered here so the loot and inventory code knows it). */
+if (!defs.tryGet('item', 'item.heal-pack')) {
+  defs.register('item', { id: 'item.heal-pack', name: 'Field Heal Pack', icon: 'icon.health', rarity: 'common', category: 'material', drop: 'shared', stackSize: 20, description: 'Grown in colony greenhouses. Restores health.' });
+}
+
+const PLANET_NAMES: Record<string, string> = { 'planet.thessa': 'Thessa', 'planet.obrun': 'Obrun', 'planet.kessrel': 'Kessrel' };
+
+/**
+ * All of the crew's colonies. Host-authoritative: clients build with `request(...)` (a hostCall),
+ * and the host broadcasts colony state about once a second while anything changes.
+ */
+export class ColonyManager {
+  readonly colonies = new Map<string, Colony>();
+  private dirty = false;
+  private syncT = 0;
+  private offs: Array<() => void> = [];
+
+  constructor() {
+    this.offs.push(
+      bus.on('building:siteUnlocked', ({ planet, name }) => {
+        if (!this.byPlanet(planet)) this.found(planet, name);
+      }),
+      bus.on('building:placed', () => (this.dirty = true)),
+      bus.on('building:removed', () => (this.dirty = true)),
+      bus.on('building:storage', () => (this.dirty = true)),
+      bus.on('building:pieceDestroyed', () => (this.dirty = true)),
+      bus.on('building:colonyFallen', () => (this.dirty = true)),
+      bus.on('building:colonyRetaken', () => (this.dirty = true)),
+      bus.on('building:raidWarning', () => (this.dirty = true)),
+    );
+  }
+
+  /** Colony site at the landing zone, with its core. */
+  found(planet: string, name?: string): Colony {
+    const id = `colony.${planet.replace(/^planet\./, '')}`;
+    const c = new Colony(id, planet, name ?? `${PLANET_NAMES[planet] ?? planet} Landing`);
+    this.colonies.set(id, c);
+    bus.emit('building:colonyFounded', { colony: id, planet, name: c.state.name });
+    this.dirty = true;
+    return c;
+  }
+
+  get(id: string): Colony | undefined {
+    return this.colonies.get(id);
+  }
+
+  byPlanet(planet: string): Colony | undefined {
+    for (const c of this.colonies.values()) if (c.state.planet === planet) return c;
+    return undefined;
+  }
+
+  /** Active colonies with a beacon (for beacon fast travel on the star map). */
+  beacons(): Colony[] {
+    return [...this.colonies.values()].filter((c) => c.hasBeacon);
+  }
+
+  /** Tell colonies where the crew is, so turrets defend alone elsewhere. */
+  setCrewPlanet(planet: string | null): void {
+    for (const c of this.colonies.values()) c.state.crewHere = c.state.planet === planet;
+  }
+
+  /** Host: simulate every colony. Only runs while the host's world is running. */
+  update(dt: number): void {
+    if (!net.isAuthority) return;
+    for (const c of this.colonies.values()) c.update(dt);
+    this.syncT -= dt;
+    if (this.dirty && this.syncT <= 0) {
+      this.syncT = 1;
+      this.dirty = false;
+      if (net.peerList?.length) {
+        try {
+          net.broadcast('building:state', this.getState() as unknown as Json);
+        } catch {
+          /* offline */
+        }
+      }
+    }
+  }
+
+  /** Build from any client. */
+  async request(colony: string, kind: PieceKind, cell: [number, number], rot = 0): Promise<boolean> {
+    if (net.isAuthority) return !!this.get(colony)?.place(kind, cell, rot);
+    const r = (await net.hostCall('building:place', { colony, kind, cell, rot })) as { ok?: boolean } | null;
+    return !!r?.ok;
+  }
+
+  attachNet(): () => void {
+    const offs = [
+      net.handle('building:place', (args) => {
+        const a = (args ?? {}) as { colony?: string; kind?: PieceKind; cell?: [number, number]; rot?: number };
+        const c = a.colony ? this.get(a.colony) : undefined;
+        return { ok: !!(c && a.kind && a.cell && c.place(a.kind, a.cell, a.rot ?? 0)) };
+      }),
+      net.handle('building:remove', (args) => {
+        const a = (args ?? {}) as { colony?: string; piece?: string };
+        return { ok: !!(a.colony && a.piece && this.get(a.colony)?.remove(a.piece)) };
+      }),
+      net.onEvent('building:state', (s) => {
+        if (!net.isAuthority) this.setState(s);
+      }),
+    ];
+    this.offs.push(...offs);
+    return () => offs.forEach((o) => o());
+  }
+
+  getState(): { v: 1; colonies: Array<ColonyState & { reputation: number }> } {
+    return { v: 1, colonies: [...this.colonies.values()].map((c) => ({ ...JSON.parse(JSON.stringify(c.state)), reputation: c.reputation })) };
+  }
+
+  setState(s: unknown): void {
+    const v = s as ReturnType<ColonyManager['getState']> | null;
+    if (!v || v.v !== 1) return;
+    this.colonies.clear();
+    for (const st of v.colonies) {
+      const { reputation, ...state } = st;
+      const c = new Colony(state.id, state.planet, state.name, state as ColonyState);
+      c.reputation = reputation ?? 0;
+      this.colonies.set(state.id, c);
+    }
+  }
+
+  dispose(): void {
+    this.offs.forEach((o) => o());
+  }
+}
