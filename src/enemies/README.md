@@ -5,12 +5,12 @@ Owned by the W3 enemy AI card (`feat/w3-enemies`). Host-authoritative: the host 
 ## Use it from a scene
 
 ```ts
-import { enemies, spawnEnemy } from '../enemies';
+import { enemies, spawnEnemy, playerTarget } from '../enemies';
 
 enemies.attach(scene);                       // adds enemies.root
 enemies.nav.obstacles = [rocks, walls];      // steer around and block sight
 enemies.nav.ground = [terrainMesh];          // optional; flat y = 0 if empty
-const off = enemies.registerTarget({ id: playerId, kind: 'player', position, health, isDowned: () => downed });
+const off = enemies.registerTarget(playerTarget(playerController)); // or any EnemyTarget
 enemies.setPlayerCount(n);                   // HP and squad size scale up to 6 players
 enemies.spawnGroup(['veyari_beast_rider', 'veyari_tamed_beast', 'veyari_tamed_beast'], centre, 3);
 spawnEnemy('pirate_gunner', { x: 0, y: 0, z: 20 }); // the generic spawner goons (W4) reuse
@@ -43,7 +43,7 @@ enemies.frame(alpha, frameDt);
 
 ## Defs
 
-`defs.ts` holds starter defs for the W3 families (`veyari_beast_rider`, `veyari_tamed_beast`, `pirate_gunner`, `wildlife_grazer`, `wildlife_stalker`). `EnemyDefLike` matches the planned `EnemyDef` from `src/data/` plus optional AI tuning. Once the data registry lands, call `setEnemyDefLookup(id => registry.enemy(id))` and real defs are used first. Missing models render as toon primitive bodies coloured by faction.
+Any id in the `src/data/` registry works (`enemy.pirate.scrapper`, `enemy.goon.skitter` …): data behaviors map onto the AI (`swarm`, `tank`, `boss` → melee, `flyer` → ranged, wildlife melee → predator) and weakness maps are damage multipliers. `defs.ts` adds the W3 family defs (`veyari_beast_rider`, `veyari_tamed_beast`, `pirate_gunner`, `wildlife_grazer`, `wildlife_stalker`) with optional AI tuning; `EnemyDefLike` is `EnemyDef` plus those fields. Missing models render as toon primitive bodies coloured by faction.
 
 ## Test
 

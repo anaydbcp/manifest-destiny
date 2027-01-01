@@ -56,8 +56,8 @@ export interface EnemyDefLike {
 export interface EnemyTarget {
   id: string;
   kind: 'player' | 'native' | 'npc' | 'structure';
-  /** Live world position (read every tick; keep it updated). */
-  position: THREE.Vector3;
+  /** Live world position, read every tick (a getter is fine). Enemies never write to it. */
+  readonly position: THREE.Vector3;
   health: HealthComponent;
   /** Downed players are still targets (enemies focus them) but can't be "killed" by enemies here. */
   isDowned?: () => boolean;

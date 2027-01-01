@@ -1,12 +1,13 @@
+import { defs } from '../data';
 import type { EnemyBehavior, EnemyDefLike } from './types';
 
 /**
- * Enemy defs. The real source is the src/data/ registry (W2 shared data card). Until that is wired,
- * these starter defs keep the AI and the test arena working. Call `setEnemyDefLookup` with the data
- * registry's getter and it will be asked first.
+ * Enemy defs. The src/data/ registry is asked first (`defs.tryGet('enemy', id)`), then the W3 family
+ * defs below, which live here until content/ moves them into data. `setEnemyDefLookup` swaps the
+ * first source (tests, mods).
  */
 const local = new Map<string, EnemyDefLike>();
-let external: ((id: string) => EnemyDefLike | undefined) | null = null;
+let external: ((id: string) => EnemyDefLike | undefined) | null = (id) => defs.tryGet('enemy', id);
 
 export function setEnemyDefLookup(fn: ((id: string) => EnemyDefLike | undefined) | null): void {
   external = fn;
@@ -89,14 +90,14 @@ export function resolveTuning(def: EnemyDefLike): ResolvedTuning {
   };
 }
 
-/** Starter defs for the W3 families. Model ids follow the W1 asset catalog naming; missing ones fall back to primitives. */
+/** Starter defs for the W3 families. Models and loot tables use src/data naming; missing models fall back to primitives. */
 export const STARTER_ENEMY_DEFS: readonly EnemyDefLike[] = [
   {
     id: 'veyari_beast_rider',
     name: 'Veyari Beast Rider',
     faction: 'veyari',
-    model: 'ultimate-monsters/Dino',
-    riderModel: 'modular-characters/Worker',
+    model: 'monster.beast',
+    riderModel: 'char.alien.a',
     hp: 120,
     speed: 6.5,
     damage: 14,
@@ -104,14 +105,14 @@ export const STARTER_ENEMY_DEFS: readonly EnemyDefLike[] = [
     attackRange: 2.6,
     radius: 1.0,
     height: 2.6,
-    weaknesses: ['shock'],
-    lootTable: 'veyari_common',
+    weaknesses: { shock: 1.4 },
+    lootTable: 'loot.thessa.common',
   },
   {
     id: 'veyari_tamed_beast',
     name: 'Tamed Crested Hound',
     faction: 'veyari',
-    model: 'ultimate-monsters/Wolf',
+    model: 'monster.beast',
     hp: 60,
     speed: 7,
     damage: 8,
@@ -120,15 +121,15 @@ export const STARTER_ENEMY_DEFS: readonly EnemyDefLike[] = [
     attackCooldown: 0.9,
     radius: 0.6,
     height: 1.1,
-    weaknesses: ['burn'],
-    lootTable: 'wildlife_common',
+    weaknesses: { burn: 1.4 },
+    lootTable: 'loot.thessa.common',
   },
   {
     id: 'pirate_gunner',
     name: 'Scrap Pirate Gunner',
     faction: 'pirate',
-    model: 'modular-characters/Pirate',
-    gunModel: 'scifi-guns/Rifle',
+    model: 'char.pirate',
+    gunModel: 'gun.rifle',
     hp: 80,
     speed: 4.5,
     damage: 7,
@@ -136,27 +137,27 @@ export const STARTER_ENEMY_DEFS: readonly EnemyDefLike[] = [
     attackRange: 20,
     attackCooldown: 0.8,
     accuracy: 0.7,
-    weaknesses: ['void'],
-    lootTable: 'pirate_common',
+    weaknesses: { void: 1.4 },
+    lootTable: 'loot.pirate',
   },
   {
     id: 'wildlife_grazer',
     name: 'Meadow Grazer',
     faction: 'wildlife',
-    model: 'ultimate-monsters/Alpaking',
+    model: 'monster.beast',
     hp: 40,
     speed: 6,
     damage: 0,
     behavior: 'passive',
     radius: 0.8,
     height: 1.4,
-    lootTable: 'wildlife_common',
+    lootTable: 'loot.thessa.common',
   },
   {
     id: 'wildlife_stalker',
     name: 'Thessa Stalker',
     faction: 'wildlife',
-    model: 'ultimate-monsters/Tribal',
+    model: 'monster.beast',
     hp: 90,
     speed: 7.5,
     damage: 12,
@@ -165,8 +166,8 @@ export const STARTER_ENEMY_DEFS: readonly EnemyDefLike[] = [
     sightRange: 24,
     radius: 0.8,
     height: 1.5,
-    weaknesses: ['cryo'],
-    lootTable: 'wildlife_rare',
+    weaknesses: { cryo: 1.4 },
+    lootTable: 'loot.thessa.common',
   },
 ];
 

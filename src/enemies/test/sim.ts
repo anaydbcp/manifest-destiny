@@ -210,6 +210,20 @@ for (const [name, comp, at, count] of [
     `max drift ${maxDrift.toFixed(2)} m, ${mismatch} brief state mismatches, host ${host.all().length} / client ${client.all().length} enemies left, largest snapshot ${bytes} bytes`);
 }
 
+// 7. Defs from the src/data registry spawn and fight with mapped behaviors.
+{
+  const m = world(13, false);
+  const players = [makePlayer('p1', 0, 0), makePlayer('p2', 3, 0)];
+  for (const p of players) m.registerTarget(p);
+  const ids = ['enemy.pirate.scrapper', 'enemy.veyari.thornbeast', 'enemy.goon.skitter', 'enemy.goon.brute'];
+  const spawned = ids.map((id, i) => m.spawn(id, new THREE.Vector3(Math.sin(i * 1.6) * 15, 0, Math.cos(i * 1.6) * 15)));
+  for (const k of Object.keys(dmgByDef)) delete dmgByDef[k];
+  run(m, players, 20, false);
+  const hitters = ids.filter((id) => (dmgByDef[id] ?? 0) > 0);
+  check('src/data enemy defs work through the same AI', hitters.length === ids.length,
+    `${spawned.map((e) => `${e.def.id}=${e.tuning.behavior}`).join(', ')}; dealt damage: ${hitters.length}/${ids.length}`);
+}
+
 let failed = 0;
 for (const r of results) {
   if (!r.ok) failed++;

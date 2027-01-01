@@ -11,6 +11,7 @@ export { Enemy } from './Enemy';
 export { EnemyGroup } from './groups';
 export { NavWorld } from './nav';
 export type { Vec3Like } from './events';
+export { playerTarget } from './targets';
 
 /** The game's enemy manager. Scenes attach it, feed it players and call update/frame. */
 export const enemies = new EnemyManager();
