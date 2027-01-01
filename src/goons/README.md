@@ -20,6 +20,8 @@ scene.add(fx.root);
 | `goons:pressure { amount, reason }` | loot (chests), building, dungeons (traps), anything loud | raises hidden pressure; 100 starts an attack once quiet time is over |
 | `goons:force { trigger, big? }` | dungeons (`vault`, always-trigger `trap`), landing (`crash`) | starts an attack now, skipping quiet time; `big` adds the Goon Mother |
 | `goons:landed` | landing / planets | 3 min grace, pressure reset |
+| `landing:goonPressure`, `dungeons:goonPressure`, `dungeons:goonAttack`, `dungeons:vaultOpened`, `building:goonPressure` | landing, dungeons, building (heard directly) | a crash (`forceAttack`), an always-trigger trap and a vault force an attack (the vault is big); the rest add their `amount` as raw pressure |
+| `objectives:stageStarted { goonChance }` | objectives | rolls `goonChance`; on a hit, an attack starts as soon as quiet time allows |
 | `goons:bossFight { active }` | bosses | no attacks while active |
 
 Also listens to `combat:crewWiped` (60 s quiet, a live attack withdraws), `combat:downed` (breaks the clean sweep), `combat:hit` / `combat:projectile` (loud weapons, explosions) and `enemies:enemyKilled`.
