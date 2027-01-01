@@ -12,7 +12,7 @@ import { starmap, MapScreen } from '../starmap';
 import { colonies } from '../building';
 import { GameSession } from './GameSession';
 import { Surface } from './Surface';
-import { installPlugins, type GamePluginHandle } from './plugins';
+import { installPlugins, installSessionPlugins, type GamePluginHandle } from './plugins';
 import { bosses } from '../enemies/bosses';
 import { saves, SaveMenu } from '../save';
 
@@ -35,6 +35,7 @@ export class MainGameScene implements GameScene {
   private stars = buildStarfield();
   private surface: Surface | null = null;
   private plugins: GamePluginHandle[] = [];
+  private sessionPlugins: GamePluginHandle[] = [];
   private map!: MapScreen;
   private saveMenu: SaveMenu | null = null;
   private saveModal = false;
@@ -57,6 +58,7 @@ export class MainGameScene implements GameScene {
     this.session = new GameSession({ parent: this.scene, bosses });
     this.offs.push(starmap.attachNet(), colonies.attachNet());
     this.wireStarMap();
+    this.sessionPlugins = installSessionPlugins({ scene: this.scene, net, session: this.session });
     this.map = new MapScreen(starmap);
     this.session.ship.owner = undefined;
     net.entities.register(this.session.ship);
@@ -92,6 +94,8 @@ export class MainGameScene implements GameScene {
     this.ui.dispose();
     this.storyUi.dispose();
     this.label.remove();
+    for (const p of this.sessionPlugins) p.dispose?.();
+    this.sessionPlugins = [];
     this.session.dispose();
   }
 
@@ -196,6 +200,7 @@ export class MainGameScene implements GameScene {
       for (const pl of this.plugins) pl.update?.(dt);
     }
     s.update(dt, this.landingPanel.takeInput());
+    for (const pl of this.sessionPlugins) pl.update?.(dt);
   }
 
   frame(alpha: number, dt: number): void {
@@ -208,6 +213,7 @@ export class MainGameScene implements GameScene {
     if (this.saveMenu && !this.saveMenu.isOpen && this.saveModal) { this.saveModal = false; this.closeSaveMenu(); }
     if (this.saveMenu?.isOpen) this.saveModal = true;
     for (const pl of this.plugins) pl.frame?.(alpha, dt);
+    for (const pl of this.sessionPlugins) pl.frame?.(alpha, dt);
     this.stationPanel.frame(dt, this.onFoot ? null : s.stations.mySeat(), s.stations.isHopping());
     this.landingPanel.frame(dt);
     this.storyUi.frame(dt);

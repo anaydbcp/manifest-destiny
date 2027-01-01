@@ -20,9 +20,9 @@ import { LootSystem } from '../../src/loot/LootSystem';
 import { saves } from '../../src/save';
 import { defs } from '../../src/data';
 import { ColonyManager } from '../../src/building/ColonyManager';
-import { install as installSpacePlugin, spaceDirector, stop as stopSpacePlugin } from '../../src/game/plugins/space';
+import { installSession as installSpacePlugin, spaceDirector } from '../../src/game/plugins/space';
 import { install as installAmbientPlugin } from '../../src/game/plugins/ambient';
-import type { GamePluginContext } from '../../src/game/plugins';
+import type { GamePluginContext, GameSessionContext } from '../../src/game/plugins';
 import '../../src/ui/events';
 
 const me = role === 'host' ? 'H' : 'J';
@@ -62,7 +62,7 @@ bus.on('save:error', ({ message }) => seen.saveErrors.push(message));
 const ambientSeen = { time: 0, weather: 0 };
 bus.on('ambient:time', () => ambientSeen.time++);
 bus.on('ambient:weather', () => ambientSeen.weather++);
-process.on('unhandledRejection', (e) => fail('unhandled promise rejection', e));
+(process as unknown as { on(ev: string, fn: (e: unknown) => void): void }).on('unhandledRejection', (e) => fail('unhandled promise rejection', e));
 
 async function main(): Promise<void> {
   // ---------------------------------------------------------------- lobby and join code
@@ -305,15 +305,16 @@ async function main(): Promise<void> {
     const fakeSurface = { combat: { isDead: () => false, targets: { get: () => undefined } }, players: () => [], cam: { camera: cam } };
     const ctx = { scene: root, net, planetId: 'planet.thessa', session: { stations, state: { phase: 'orbit' } }, surface: fakeSurface } as unknown as GamePluginContext;
     const amb = installAmbientPlugin(ctx);
-    installSpacePlugin(ctx);
-    check(!!spaceDirector(), 'space plugin makes a director on landing');
+    // The scene's own handler says 'avoided'; the session plugin must route trips to the director.
+    starmap.handlers = { ...starmap.handlers, encounter: async () => 'avoided' };
+    const sp = installSpacePlugin(ctx as unknown as GameSessionContext);
+    check(!!spaceDirector(), 'space session plugin makes a director at game start');
+    const spLoop = setInterval(() => { sp.update?.(1 / 60); sp.frame?.(1, 1 / 60); }, 1000 / 60);
     signal(`${me}:plugins`);
     await waitFlag(role === 'host' ? 'J:plugins' : 'H:plugins');
     const startedBefore = seen.encounterStarted.length;
     if (role === 'host') {
       for (let i = 0; i < 60; i++) { amb.update?.(1 / 30); amb.frame?.(1, 1 / 30); await sleep(33); }
-      // The scene's own handler says 'avoided'; the plugin must route trips to the director instead.
-      starmap.handlers = { ...starmap.handlers, encounter: async () => 'avoided' };
       const d = spaceDirector()!;
       const gun = setInterval(() => { for (const a of d.actors.values()) if (a.spec.hostile && a.age > 2) a.damage(999); }, 500);
       const out = await Promise.race([starmap.handlers.encounter('pirates', { zone: 'pirate' } as never, {} as never), sleep(60_000).then(() => 'timeout')]);
@@ -327,7 +328,8 @@ async function main(): Promise<void> {
       check(seen.encounterStarted.length > startedBefore, 'joiner saw the plugin encounter', seen.encounterStarted.join(', '));
     }
     amb.dispose?.();
-    stopSpacePlugin();
+    clearInterval(spLoop);
+    sp.dispose?.();
   } catch (err) { fail('game plugins', err); }
   running = false;
   finish();
