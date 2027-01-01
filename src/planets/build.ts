@@ -186,11 +186,45 @@ function slotMarker(s: PlanetSlot, def: PlanetDef, world: RAPIER.World, beacons:
   return o;
 }
 
+/**
+ * Standalone outdoor props per kit and the height (m) each kind is scaled to, so kit props match the
+ * 1.8 m characters. Modular pieces (ground tiles, paths, cliffs, corridors, walls, monorails, the
+ * cave templates) and characters are left out: scattered alone they float, sink or look wrong.
+ */
+const PROP_RULES: Array<{ match: RegExp; min: number; max: number }> = [
+  { match: /\.tree/, min: 5, max: 9 },
+  { match: /\.(rock(?!et)|stone)s?_?(large|tall)/, min: 2, max: 3.5 },
+  { match: /\.(rock(?!et)|stone)/, min: 0.8, max: 2 },
+  { match: /\.meteor/, min: 2, max: 3.5 },
+  { match: /\.(stump|log)/, min: 0.5, max: 0.9 },
+  { match: /\.(mushroom|flower|plant|grass)/, min: 0.4, max: 1.1 },
+  { match: /\.cactus/, min: 2, max: 3.2 },
+  { match: /\.statue/, min: 2.4, max: 3 },
+  { match: /\.tent/, min: 2.2, max: 2.6 },
+  { match: /\.campfire/, min: 0.5, max: 0.7 },
+  { match: /\.(machine|turret)/, min: 2, max: 3 },
+  { match: /\.satellitedish/, min: 3.5, max: 5 },
+  { match: /\.(barrel|container)/, min: 1.2, max: 2.4 },
+  { match: /\.rocket/, min: 7, max: 11 },
+  { match: /\.rover/, min: 1.8, max: 2.2 },
+  { match: /\.(hangar|structure)/, min: 5, max: 7 },
+  { match: /\.chimney/, min: 3.5, max: 4.5 },
+  { match: /\.bones/, min: 0.6, max: 1 },
+];
+const SKIP_PROP = /ground|path|river|cliff|crop|bridge|fence|platform|corridor|terrain|monorail|pipe|rail|stairs|wall|floor|template|room|gate|ladder|door|table|chair|bed|balcony|desk|display|computer|craft|astronaut|alien|supports|crater|canoe|lily|pot|hanging|weapon|skip|panel|detail|fall|flat|rocket_|planks/;
+
+/** Target height range for a kit prop id, or null when it shouldn't be scattered on its own. */
+export function kitPropRule(id: string): { min: number; max: number } | null {
+  const name = id.toLowerCase();
+  if (SKIP_PROP.test(name.slice(name.indexOf('.') + 1))) return null;
+  return PROP_RULES.find((r) => r.match.test(name)) ?? null;
+}
+
 /** Replace some procedural props with real kit models if the asset manifest has the planet's packs. */
 async function swapInKitProps(def: PlanetDef, l: PlanetLayout, group: THREE.Group, rng: () => number): Promise<void> {
   if (typeof window === 'undefined') return;
   const { assets } = await import('../core/Assets');
-  const ids = def.kits.flatMap((k) => assets.find({ pack: k }).concat(assets.find({ tag: k })));
+  const ids = [...new Set(def.kits.flatMap((k) => assets.find({ pack: k }).concat(assets.find({ tag: k }))))].filter((id) => kitPropRule(id)).sort();
   if (!ids.length) return;
   for (let i = 0; i < 40; i++) {
     const id = ids[Math.floor(rng() * ids.length)]!;
@@ -199,7 +233,16 @@ async function swapInKitProps(def: PlanetDef, l: PlanetLayout, group: THREE.Grou
     const obj = await assets.instance(id);
     if (obj.name === 'placeholder') return;
     obj.rotation.y = rng() * 6;
-    obj.scale.setScalar(2 + rng() * 2);
+    // Scale to a real-world height for its kind (trees 5-9 m, rocks 1-3.5 m...) so props match 1.8 m characters.
+    const rule = kitPropRule(id)!;
+    const height = rule.min + (rule.max - rule.min) * rng();
+    obj.updateMatrixWorld(true);
+    const raw = new THREE.Box3().setFromObject(obj);
+    const k = height / Math.max(raw.max.y - raw.min.y, 0.01);
+    // Long, flat pieces stretch into slabs when scaled by height; leave them out.
+    if (Math.max(raw.max.x - raw.min.x, raw.max.z - raw.min.z) * k > Math.max(6, height * 3)) continue;
+    obj.scale.multiplyScalar(k);
+    obj.name = id;
     if (!settleOnGround(obj, l, x, z)) continue;
     group.add(obj);
   }
@@ -222,7 +265,7 @@ function settleOnGround(obj: THREE.Object3D, l: PlanetLayout, x: number, z: numb
     hs.push(sampleHeight(l, px, pz));
   }
   const lo = Math.min(...hs), hi = Math.max(...hs);
-  if (hi - lo > Math.max(1.2, size.y * 0.35)) return false;
+  if (hi - lo > THREE.MathUtils.clamp(size.y * 0.35, 0.2, 3)) return false;
   obj.position.set(x, lo - box.min.y - 0.05, z);
   return true;
 }
