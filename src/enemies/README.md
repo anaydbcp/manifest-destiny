@@ -21,8 +21,9 @@ enemies.frame(alpha, frameDt);
 ```
 
 - **Damage in:** `enemies.damage(enemyId, amount, sourceTargetId, element?)`. A weakness element does 1.5x. Map raycast hits with `enemies.findByObject(hit.object)`; raycast against `enemies.hitboxes()`.
-- **Damage out:** enemies call `takeDamage(dmg, 'enemy:<id>')` on the target's `HealthComponent`, and emit `enemies:attack` for every swing or shot (hit or miss). Downed targets are still chased (squads focus them); combat can use `enemies:attack` on a downed player to hurry the bleed-out.
-- **Net:** `enemies.setAuthority(isHost)`. Host sends `enemies.getState()` (~0.8 KB for 8 enemies) at 20 Hz; clients call `setState(snapshot)` and `frame()` interpolates.
+- **Damage out:** enemies call `takeDamage(dmg, enemyId)` on the target's `HealthComponent` (or `attackHandler`, see below), and emit `enemies:attack` for every swing or shot (hit or miss). Downed targets are still chased (squads focus them).
+- **Net:** `linkEnemiesToNet(enemies, net)` registers the roster as one `net.entities` entity (`'enemies'`) and keeps `isHost` in step with `net.isAuthority`. Host snapshots are ~0.8 KB for 8 enemies; clients interpolate themselves. Without it: `setAuthority`, `getState()`, `setState()`.
+- **Combat:** `linkEnemiesToCombat(enemies, combat)` gives every living enemy a kinematic Rapier capsule and a `CombatTarget` (team = faction), routes enemy attacks through `combat.applyHit` (shields, downed, kill feed), and turns every player in `combat.targets` into an enemy target. Both links return an unlink function; call them in `enter()` and unlink in `exit()`.
 
 ## Events (`bus`)
 
@@ -47,5 +48,7 @@ Any id in the `src/data/` registry works (`enemy.pirate.scrapper`, `enemy.goon.s
 
 ## Test
 
-- Browser arena: `npm run dev`, open `?scene=enemies`. You plus a bot teammate against every family, with a second client mirror fed JSON snapshots; the overlay shows sync drift.
-- Headless: `npx vite build --ssr src/enemies/test/sim.ts --outDir node_modules/.cache/enemies-sim --emptyOutDir && node node_modules/.cache/enemies-sim/sim.js`
+- `?scene=enemies-net`: every family against real networked players (PlayerController, combat guns, downed and revive). Offline for one player; for 2–6, open `?scene=lobby&start=enemies-net` in each browser, host, join by code, press Start. Host keys 1–5 spawn families, K clears.
+- `?scene=enemies`: quick offline arena with stand-in players and a second client mirror fed JSON snapshots; the overlay shows sync drift.
+- Headless AI: `npx vite build --ssr src/enemies/test/sim.ts --outDir node_modules/.cache/enemies-sim --emptyOutDir && node node_modules/.cache/enemies-sim/sim.js`
+- Headless combat link (real Rapier + CombatSystem): same with `test/combat.ts` and `enemies-combat`.

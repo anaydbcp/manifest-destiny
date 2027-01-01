@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bus } from '../core/EventBus';
+import { bus, EventBus } from '../core/EventBus';
 import { Enemy } from './Enemy';
 import { EnemyGroup } from './groups';
 import { NavWorld } from './nav';
@@ -19,6 +19,21 @@ export interface EnemyManagerOptions {
 }
 
 const DESPAWN_AFTER = 2.5;
+
+/** Local hooks for integrations (combat colliders, net). Fire on host and clients, with or without bus events. */
+export interface EnemyManagerEvents {
+  spawned: { enemy: Enemy };
+  died: { enemy: Enemy };
+  removed: { enemy: Enemy };
+  /** After each host `update` and each client `frame`, once positions are final. */
+  moved: { dt: number };
+}
+
+/**
+ * Optional override for how an enemy's attack lands. Return true if handled. Used by
+ * `linkEnemiesToCombat` so hits go through combat (shields, downed, kill feed).
+ */
+export type EnemyAttackHandler = (enemy: Enemy, target: EnemyTarget, damage: number, kind: 'melee' | 'ranged', point: THREE.Vector3) => boolean;
 const v = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
 
 /**
@@ -31,6 +46,8 @@ const v = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
 export class EnemyManager {
   readonly root = new THREE.Group();
   readonly nav = new NavWorld();
+  readonly events = new EventBus<EnemyManagerEvents>();
+  attackHandler: EnemyAttackHandler | null = null;
   /** True on the host (runs AI). Set from src/net/ when the room role is known. */
   isHost = true;
   private _playerCount = 1;
@@ -134,6 +151,7 @@ export class EnemyManager {
       const t = this.targets.get(opts.targetId);
       if (t) { e.target = t; this.changeState(e, 'alert'); }
     }
+    this.events.emit('spawned', { enemy: e });
     if (this.emitEvents) bus.emit('enemies:spawned', { enemyId: id, defId, faction: String(def.faction), position: v(pos) });
     return e;
   }
@@ -200,7 +218,10 @@ export class EnemyManager {
 
   /** Remove every enemy (scene change). */
   clear(): void {
-    for (const e of this.list) e.dispose();
+    for (const e of this.list) {
+      this.events.emit('removed', { enemy: e });
+      e.dispose();
+    }
     this.list.length = 0;
     this.byId.clear();
     this.groups.clear();
@@ -220,6 +241,7 @@ export class EnemyManager {
       think(e, this.ctx, dt);
     }
     this.reap();
+    this.events.emit('moved', { dt });
   }
 
   frame(_alpha: number, dt: number): void {
@@ -240,6 +262,7 @@ export class EnemyManager {
       e.object.rotation.y = e.yaw;
       e.frame(dt);
     }
+    if (!this.isHost) this.events.emit('moved', { dt });
   }
 
   private reap(): void {
@@ -258,6 +281,7 @@ export class EnemyManager {
       g?.remove(e);
       if (g && g.members.size === 0) this.groups.delete(g.id);
     }
+    this.events.emit('removed', { enemy: e });
     e.dispose();
     if (this.emitEvents) bus.emit('enemies:despawned', { enemyId: e.id, defId: e.def.id });
   }
@@ -309,6 +333,7 @@ export class EnemyManager {
     e.target = null;
     e.velocity.set(0, 0, 0);
     this.changeState(e, 'dead');
+    this.events.emit('died', { enemy: e });
     if (this.isHost && this.emitEvents) {
       bus.emit('enemies:enemyKilled', {
         enemyId: e.id,
@@ -334,7 +359,8 @@ export class EnemyManager {
   private resolveAttack(e: Enemy, t: EnemyTarget, kind: 'melee' | 'ranged', hit: boolean, to: THREE.Vector3): void {
     e.pulseAttack();
     const dmg = hit ? e.def.damage : 0;
-    if (hit && !t.health.isDead) t.health.takeDamage(dmg, `enemy:${e.id}`);
+    const handled = hit && this.attackHandler ? this.attackHandler(e, t, dmg, kind, to) : false;
+    if (hit && !handled && !t.health.isDead) t.health.takeDamage(dmg, e.id);
     if (this.emitEvents) {
       const from = kind === 'ranged'
         ? { x: e.position.x + Math.sin(e.yaw) * 0.5, y: e.position.y + e.tuning.height * 0.6, z: e.position.z + Math.cos(e.yaw) * 0.5 }

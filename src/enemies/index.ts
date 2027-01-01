@@ -21,3 +21,5 @@ export function spawnEnemy(defId: string, position: THREE.Vector3 | { x: number;
   const p = position instanceof THREE.Vector3 ? position : new THREE.Vector3(position.x, position.y, position.z);
   return enemies.spawn(defId, p, opts);
 }
+export { linkEnemiesToNet, linkEnemiesToCombat, ENEMIES_NET_ID } from './integrations';
+export type { EnemyManagerEvents, EnemyAttackHandler } from './EnemyManager';
