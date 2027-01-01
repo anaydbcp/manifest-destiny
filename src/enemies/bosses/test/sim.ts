@@ -41,6 +41,10 @@ bus.on('bosses:fightActive', (a) => activeFlips.push(a.active));
 bus.on('bosses:fightReset', (r) => resets.push(`${r.bossId}:${r.reason}`));
 bus.on('bosses:health', () => healthEvents++);
 bus.on('bosses:message', (m) => log.push(m.text));
+const objKills: string[] = [];
+const goonFlags: boolean[] = [];
+bus.on('objectives:bossKilled', ({ id }) => objKills.push(id));
+bus.on('goons:bossFight', ({ active }) => goonFlags.push(active));
 
 function setup(players: SimPlayer[]) {
   const m = new EnemyManager({ loadModels: false, seed: 5 });
@@ -179,6 +183,8 @@ const partOf = (f: BossFight, role: string) => f.parts.get(role);
 }
 
 check('events: fightActive toggled on and off', activeFlips.includes(true) && activeFlips[activeFlips.length - 1] === false, activeFlips.join(','));
+check('events: objectives:bossKilled for every boss', ['boss.thessa.beastlord', 'boss.obrun.kolm-twins', 'boss.kessrel.aurek-titan', 'boss.aurek.mech-warden'].every((id) => objKills.includes(id)), objKills.join(','));
+check('events: goons:bossFight on and off', goonFlags.includes(true) && goonFlags[goonFlags.length - 1] === false, goonFlags.join(','));
 check('events: HUD health events emitted', healthEvents > 20, `${healthEvents}`);
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);

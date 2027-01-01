@@ -16,7 +16,7 @@ bosses.add(createBossFight('aurek-titan', 'kessrel-arena', arenaCentre, 28)); //
 - The director hooks `enemies.events` `moved`, so scenes don't call an update. It reads the crew from `combat.targets` (or set `bosses.players` yourself).
 - Kinds: `beastlord`, `kolm-twins`, `aurek-titan`, `mech-warden`. `bosses.start(id)` skips the trigger; `bosses.reset(id)`.
 - Core pull (Titan): call `bosses.interact(playerId, holding)` when interact is pressed and released (any machine).
-- Goons: check `isBossFightActive()` or listen to `bosses:fightActive` and hold back attacks while it's true.
+- Host side, the director also emits goons/'s `goons:bossFight { active }` (no goon attacks during a fight) and objectives/'s `objectives:bossKilled { id }` on a win, plus `loot:roll` for the boss table.
 
 ## Fight rules
 

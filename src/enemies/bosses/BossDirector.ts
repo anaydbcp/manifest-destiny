@@ -7,6 +7,8 @@ import type { EnemyManager } from '../EnemyManager';
 import { BossFight, dist2, type BossPlayer, type BossWire, type FightHost } from './BossFight';
 import type { BossHealthView } from './events';
 import './events';
+import type {} from '../../goons/events';
+import type {} from '../../objectives/events';
 
 /** Entity id the boss roster syncs under in `net.entities`. */
 export const BOSSES_NET_ID = 'bosses';
@@ -245,6 +247,7 @@ export class BossDirector {
     f.teardown();
     const table = data.has('loot', f.lootTable) ? f.lootTable : FALLBACK_LOOT;
     bus.emit('loot:roll', { table, point, rolls: 1, source: `boss:${f.bossId}` });
+    bus.emit('objectives:bossKilled', { id: f.bossId });
     this.emit('bosses:bossKilled', { id: f.bossId, fightId: f.id, name: f.name, planet: f.planet, position: { x: at.x, y: at.y, z: at.z } });
     this.emit('bosses:loot', { fightId: f.id, bossId: f.bossId, table, trophy: f.trophy, planet: f.planet, point });
     this.emit('bosses:fightEnded', { fightId: f.id, bossId: f.bossId, won: true });
@@ -256,6 +259,7 @@ export class BossDirector {
     const now = [...this.fights.values()].some((f) => f.status === 'active');
     if (now === this.active) return;
     this.active = now;
+    bus.emit('goons:bossFight', { active: now });
     this.emit('bosses:fightActive', { active: now });
   }
 
