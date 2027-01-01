@@ -98,3 +98,7 @@ npm run deploy:check         # build + wrangler deploy --dry-run into worker/.wr
 ## Dev scenes
 
 Any folder can add `src/<folder>/scene.ts` whose default export is a `SceneFactory` (`(game) => GameScene | GameScene[]`). `src/main.ts` registers every such file automatically, so nobody edits `main.ts` to add a scene. Open it with `?scene=<id>`.
+
+## GitHub Pages
+
+`.github/workflows/pages.yml` builds the client on every push to `main` and publishes `dist/` to GitHub Pages, at `https://anaydbcp.github.io/manifest-destiny/`. The build sets `VITE_BASE=/manifest-destiny/` and `VITE_ROOM_SERVER` to the deployed room server Worker, so lobbies from the Pages site connect to it (the Worker allows any origin). Pages has to be turned on once in the repo's Settings > Pages with Source "GitHub Actions". `?server=` still overrides the room server.
