@@ -3,7 +3,7 @@
 Dev scene: `?scene=loot`. F kills the nearest goon/pirate dummy (drops loot), V opens a test vault, walk over drops to pick them up, I inventory, B workbench, K save, L load (localStorage).
 
 **Gear only, no XP or levels.** `LootSystem` (every machine makes one; the host decides) rolls `LootTable`s from src/data on:
-- `enemies:enemyKilled` (its `lootTable`), `dungeons:vaultOpened` (rolls plus fuel and ship parts), goon clears, crates and bosses. Anything else can emit `loot:roll { table, point, rolls?, source }` on the host.
+- `enemies:enemyKilled` (its `lootTable`), `dungeons:vaultOpened` (rolls plus fuel and ship parts), `goons:reward` (the clear crate, 1 roll; a clean sweep adds 2 more), crates and bosses. Anything else can emit `loot:roll { table, point, rolls?, source }` on the host.
 - `combat:salvageCache`: a bled-out player's backpack **materials** (not gear) drop as a cache only they can see.
 - `ship:destroyed`: `holdLossFraction` of every stack in the shared hold is lost.
 
