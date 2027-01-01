@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addToonLighting, bus, toonMaterial, type Game, type GameScene, type SceneFactory } from '../core';
+import { addToonLighting, bus, type Game, type GameScene, type SceneFactory } from '../core';
 import { net } from '../net';
 import { setLobbyStartScene } from '../net/lobby/LobbyScene';
 import { ChaseCamera, buildStarfield, shipInputFromFrame } from '../ship';
@@ -7,11 +7,14 @@ import { StationPanel, STATIONS, STATION_LABEL } from '../ship/stations';
 import { LandingPanel } from '../landing';
 import { ObjectivePanel, toast } from '../ui';
 import { StoryUi } from '../story';
-import { Planet } from '../planets';
-import { initPhysics, createWorld } from '../player';
+import { initPhysics } from '../player';
+import { starmap, MapScreen } from '../starmap';
+import { colonies } from '../building';
 import { GameSession } from './GameSession';
+import { Surface } from './Surface';
+import { installPlugins, type GamePluginHandle } from './plugins';
+import { bosses } from '../enemies/bosses';
 
-const WALK_SPEED = 8;
 
 /**
  * `?scene=game` (the default entry, reached from the lobby's Start): the real game loop.
@@ -23,19 +26,16 @@ export class MainGameScene implements GameScene {
   readonly id = 'game';
   readonly scene = new THREE.Scene();
   private chase = new ChaseCamera();
-  private footCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 4000);
   private session!: GameSession;
   private landingPanel!: LandingPanel;
   private stationPanel!: StationPanel;
   private objectivePanel!: ObjectivePanel;
   private storyUi!: StoryUi;
   private stars = buildStarfield();
-  private planet: Planet | null = null;
-  private world: ReturnType<typeof createWorld> | null = null;
-  private walker = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1, 4, 8), toonMaterial('#f2f2f2'));
-  private others = new Map<string, THREE.Mesh>();
+  private surface: Surface | null = null;
+  private plugins: GamePluginHandle[] = [];
+  private map!: MapScreen;
   private onFoot = false;
-  private yaw = 0;
   private label = document.createElement('div');
   private offs: Array<() => void> = [];
 
@@ -43,17 +43,18 @@ export class MainGameScene implements GameScene {
     this.scene.background = new THREE.Color('#04050b');
     this.scene.add(this.stars);
     addToonLighting(this.scene, '#fff1d0');
-    this.walker.visible = false;
-    this.scene.add(this.walker);
   }
 
   get camera(): THREE.Camera {
-    return this.onFoot ? this.footCam : this.chase.camera;
+    return this.onFoot && this.surface ? this.surface.cam.camera : this.chase.camera;
   }
 
   async enter(): Promise<void> {
     await initPhysics();
-    this.session = new GameSession({ parent: this.scene });
+    this.session = new GameSession({ parent: this.scene, bosses });
+    this.offs.push(starmap.attachNet(), colonies.attachNet());
+    this.wireStarMap();
+    this.map = new MapScreen(starmap);
     this.session.ship.owner = undefined;
     net.entities.register(this.session.ship);
     this.landingPanel = new LandingPanel(this.session.landing).mount();
@@ -84,11 +85,26 @@ export class MainGameScene implements GameScene {
     this.session.dispose();
   }
 
+  /** Star map travel (M in orbit): the trip's landing is the crew's own landing minigame. */
+  private wireStarMap(): void {
+    const s = this.session;
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    starmap.handlers = {
+      takeoff: async () => true, // already in orbit
+      flyLeg: () => wait(1500),
+      encounter: async () => 'avoided',
+      land: async () => true, // the crew lands with G once there
+      loadPlanet: async (node, seed) => { if (node.planet) s.travelTo(node.planet, seed); },
+      fuel: () => s.ship.sim.stats.fuel,
+      spendFuel: (n) => s.ship.sim.addFuel(-Math.min(n, s.ship.sim.stats.fuel)),
+    };
+  }
+
   private onPhase(phase: string, planetId: string, seed: number): void {
     this.clearPlanet();
     if (phase === 'planet') {
-      this.world = createWorld();
-      this.planet = new Planet(planetId, seed, this.world, this.scene);
+      this.surface = new Surface(this.scene, planetId, seed);
+      this.plugins = installPlugins({ scene: this.scene, net, session: this.session, surface: this.surface, planetId });
       this.stars.visible = false;
       this.setFoot(true);
     } else {
@@ -101,17 +117,15 @@ export class MainGameScene implements GameScene {
   }
 
   private clearPlanet(): void {
-    if (!this.planet) return;
-    this.planet.dispose();
-    this.planet = null;
-    this.world?.free();
-    this.world = null;
+    for (const p of this.plugins) p.dispose?.();
+    this.plugins = [];
+    this.surface?.dispose();
+    this.surface = null;
   }
 
   private setFoot(on: boolean): void {
     if (on === this.onFoot) return;
     this.onFoot = on;
-    this.walker.visible = on;
     if (on) this.game.input.lock();
   }
 
@@ -122,6 +136,7 @@ export class MainGameScene implements GameScene {
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || this.session.landing.local) return;
     const s = this.session;
+    if (e.code === 'KeyM' && s.state.phase === 'orbit') this.map.toggle();
     if (e.code === 'KeyG' && s.state.phase === 'orbit') s.landing.request('landing').catch((err: Error) => this.toast(err.message));
     if (e.code === 'KeyT' && s.state.phase === 'planet') { this.setFoot(false); s.landing.request('takeoff').catch((err: Error) => this.toast(err.message)); }
     if (e.code === 'KeyB' && s.state.phase === 'planet') this.setFoot(!this.onFoot);
@@ -133,7 +148,7 @@ export class MainGameScene implements GameScene {
         if (s.stations.seats[st] === null) { s.stations.claim(st).then(() => bus.emit('ui:toast', { text: `Moving to ${STATION_LABEL[st]}`, kind: 'info' })).catch((err: Error) => this.toast(err.message)); break; }
       }
     }
-    if (e.code === 'KeyE' && this.onFoot) {
+    if (e.code === 'KeyG' && this.onFoot) {
       const rec = s.landing.recovery;
       if (rec.carriedBy(s.stations.me)) rec.install(s.me).catch((err: Error) => this.toast(err.message));
       else { const p = rec.nearest(s.me); if (p) rec.pickup(p.id, s.me).catch((err: Error) => this.toast(err.message)); }
@@ -144,47 +159,30 @@ export class MainGameScene implements GameScene {
     const f = this.game.input.consume();
     const s = this.session;
     if (!this.onFoot && s.stations.mySeat() === 'pilot' && !s.landing.active && !s.landing.landed) s.stations.send('pilot', shipInputFromFrame(f));
-    if (this.onFoot && this.planet) {
-      this.yaw -= f.look.x * 0.003;
-      const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-      const speed = WALK_SPEED * (f.held.sprint ? 1.6 : 1);
-      s.me.addScaledVector(fwd, f.move.y * speed * dt).addScaledVector(right, f.move.x * speed * dt);
-      s.me.y = this.planet.heightAt(s.me.x, s.me.z);
+    if (this.surface) {
+      this.surface.update(dt, f, this.onFoot);
+      const p = this.surface.myPosition();
+      if (p) s.me.copy(p);
+      for (const pl of this.plugins) pl.update?.(dt);
     }
-    if (net.isAuthority) this.planet?.update(dt);
     s.update(dt, this.landingPanel.takeInput());
   }
 
-  frame(_a: number, dt: number): void {
+  frame(alpha: number, dt: number): void {
     const s = this.session;
     s.frame(dt);
     s.ship.frame(0.2, false);
     this.chase.update(s.ship.sim, dt);
-    if (this.onFoot) {
-      this.walker.position.copy(s.me).add(new THREE.Vector3(0, 0.95, 0));
-      const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(6);
-      this.footCam.position.copy(this.walker.position).add(back).add(new THREE.Vector3(0, 2.5, 0));
-      this.footCam.lookAt(this.walker.position.clone().add(new THREE.Vector3(0, 1, 0)));
-      this.footCam.aspect = innerWidth / innerHeight;
-      this.footCam.updateProjectionMatrix();
-    }
-    // Teammates on foot (host knows everyone; others see themselves only for now).
-    for (const [id, p] of s.positions) {
-      if (id === (net.selfId ?? 'local')) continue;
-      let m = this.others.get(id);
-      if (!m) { m = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1, 4, 8), toonMaterial('#7fd1ff')); this.scene.add(m); this.others.set(id, m); }
-      m.visible = s.state.phase === 'planet';
-      m.position.set(p.x, p.y + 0.95, p.z);
-    }
+    this.surface?.frame(alpha, dt);
+    for (const pl of this.plugins) pl.frame?.(alpha, dt);
     this.stationPanel.frame(dt, this.onFoot ? null : s.stations.mySeat(), s.stations.isHopping());
     this.landingPanel.frame(dt);
     this.storyUi.frame(dt);
     const seat = s.stations.mySeat();
     const planetName = s.state.planet.replace('planet.', '');
     this.label.textContent = s.landing.active ? '' : s.state.phase === 'orbit'
-      ? `Orbit over ${planetName} · ${seat ? STATION_LABEL[seat] : 'no seat'} · N next seat · G land`
-      : s.state.phase === 'planet' ? `${planetName} · WASD walk · E pick up / install · B ${this.onFoot ? 'board' : 'get out'} · T take off` : '';
+      ? `Orbit over ${planetName} · ${seat ? STATION_LABEL[seat] : 'no seat'} · N next seat · M star map · G land`
+      : s.state.phase === 'planet' ? `${planetName} · WASD move · LMB fire · R reload · hold E revive · G crash parts · B ${this.onFoot ? 'board' : 'get out'} · T take off` : '';
   }
 }
 

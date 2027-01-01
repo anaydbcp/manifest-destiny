@@ -107,6 +107,12 @@ export class GameSession {
     }
   }
 
+  /** Host: head for another planet (star map). The crew lands there with the landing sequence. */
+  travelTo(planet: string, seed = this.state.seed + 1): void {
+    if (!net.isAuthority || this.state.phase === 'planet') return;
+    this.setPhase({ phase: 'orbit', planet, seed });
+  }
+
   private afterTakeoff(): void {
     const next = this.story.state.planet ?? nextPlanet(this.state.planet) ?? this.state.planet;
     this.setPhase({ phase: 'orbit', planet: next, seed: this.state.seed + 1 });
