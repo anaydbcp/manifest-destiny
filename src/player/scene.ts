@@ -88,7 +88,7 @@ class PlayerTestScene implements GameScene {
     this.rig.sync(s, this.player.currentHeight(), frameDt);
     this.cam.update(this.player, frameDt);
     for (const m of this.pingMarkers) m.rotation.y += frameDt * 2;
-    this.hud.textContent = `anim ${s.anim}  stamina ${s.stamina.toFixed(0)}  fuel ${s.fuel.toFixed(0)}  grounded ${s.grounded}\nWASD move · Shift sprint · Space jump · Ctrl/C crouch · Q/Alt dodge · F jetpack · RMB aim · V shoulder · Z ping · E interact`;
+    this.hud.textContent = `anim ${s.anim}  stamina ${s.stamina.toFixed(0)}  fuel ${s.fuel.toFixed(0)}  grounded ${s.grounded}\nWASD move · Shift sprint · Space jump · C crouch · Q dodge · F jetpack · RMB aim · V shoulder · Z ping · E interact`;
   }
 }
 
