@@ -97,7 +97,7 @@ function planetArea(id: 'thessa' | 'obrun' | 'kessrel', env: AreaEnv): Area {
   enemies.nav.ground = [planet.built.terrain];
   enemies.nav.obstacles = [];
   const people = (defs.tryGet('planet', planetId)?.nativeFaction ?? 'veyari') as NativePeople;
-  const npcs = new NpcWorld(env.scene);
+  const npcs = new NpcWorld(env.scene, { ground: (x, z) => planet.heightAt(x, z) });
   const villages = planet.slots('village');
   villages.forEach((v, i) => {
     try {

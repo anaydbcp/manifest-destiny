@@ -179,7 +179,8 @@ export class SandboxScene implements GameScene {
       this.area.bindPlayer?.(this.player);
       this.current.add(this.rig.root);
       if (!this.rig.character) void this.rig.load(defaultRigConfig());
-      this.npcs = new NpcWorld(this.current);
+      const area = this.area;
+      this.npcs = new NpcWorld(this.current, { ground: (x, z) => area.heightAt(x, z) });
       this.goonFx = new GoonFx(this.flyCam);
       this.current.add(this.goonFx.root);
       this.ambient = new AmbientSystem({ planet: this.area.planet, speed: 0, startTime: this.settings.timeOfDay, eventEvery: [1e9, 1e9], save: false });

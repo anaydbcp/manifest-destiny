@@ -3,6 +3,7 @@ import { mulberry32, toonMaterial } from '../core';
 import { FACTION_INFO } from '../factions';
 import type { Npc, NpcState } from './Npc';
 import type { NpcRole, VillageDef } from './types';
+import { npcGround } from './ground';
 
 const NAMES: Record<string, string[]> = {
   veyari: ['Tavi', 'Orrun', 'Seshi', 'Maro', 'Lio', 'Vennet', 'Ashka'],
@@ -38,15 +39,19 @@ export class Village {
     this.rng = mulberry32(def.seed);
     const [cx, cz] = def.origin;
     this.center = { x: cx, z: cz };
-    this.group.position.set(cx, 0, cz);
+    // Sit on the terrain: the group at the centre's height, each piece at its own ground height.
+    const gy = npcGround(cx, cz);
+    const at = (x: number, z: number): number => npcGround(cx + x, cz + z) - gy;
+    this.group.position.set(cx, gy, cz);
     const color = FACTION_INFO[def.people].color;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + this.rng() * 0.3;
       const x = Math.cos(a) * 12, z = Math.sin(a) * 12;
       const hut = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.2, 2.4, 10), toonMaterial('#8b7d6b'));
-      hut.position.set(x, 1.2, z);
+      const hy = at(x, z);
+      hut.position.set(x, hy + 1.2, z);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.8, 10), toonMaterial(color));
-      roof.position.set(x, 3.3, z);
+      roof.position.set(x, hy + 3.3, z);
       hut.castShadow = roof.castShadow = true;
       this.group.add(hut, roof);
       this.hutMeshes.push(hut, roof);
@@ -55,11 +60,11 @@ export class Village {
     this.field = { x: cx + 22, z: cz, r: 6 };
     const soil = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), toonMaterial('#5a4030'));
     soil.rotation.x = -Math.PI / 2;
-    soil.position.set(22, 0.02, 0);
+    soil.position.set(22, at(22, 0) + 0.15, 0);
     this.group.add(soil);
     for (let i = 0; i < 5; i++) {
       const row = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 0.5), toonMaterial('#6a9a4a'));
-      row.position.set(22, 0.2, -4 + i * 2);
+      row.position.set(22, at(22, -4 + i * 2) + 0.2, -4 + i * 2);
       this.group.add(row);
     }
     this.stall = { x: cx, z: cz + 2 };
@@ -72,7 +77,7 @@ export class Village {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const x = Math.cos(a) * 20, z = Math.sin(a) * 20;
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.5, 0.8), toonMaterial('#5a5070'));
-      post.position.set(x, 1.75, z);
+      post.position.set(x, at(x, z) + 1.75, z);
       this.group.add(post);
       this.posts.push({ x: cx + x * 0.9, z: cz + z * 0.9 });
     }
