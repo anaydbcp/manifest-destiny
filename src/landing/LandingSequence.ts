@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bus, mulberry32 } from '../core';
 import { net, type Json } from '../net';
+import { registerSaveable } from '../save';
 import type { ShipEntity } from '../ship';
 import { STATIONS, type Seats, type StationId, type StationSystem } from '../ship/stations';
 import { makeMinigame, NO_MINI_INPUT, type MiniInput, type Minigame } from './minigames';
@@ -73,6 +74,8 @@ export class LandingSequence {
     this.recovery = new RecoveryMission(ship.sim);
     if (opts.landed) this.placeOnPad();
     this.offs.push(
+      registerSaveable('landing', () => this.getState(), (st) => this.setState(st as LandingState)),
+      bus.on('landing:recoveryComplete', () => { if (net.isAuthority) bus.emit('save:request', { reason: 'recovery complete' }); }),
       net.handle('landing:request', (a, from) => {
         const isHostItself = from === (net.selfId ?? '');
         if (!isHostItself && this.stations.seats.pilot !== from) throw new Error('Only the pilot or host can start this');
@@ -265,6 +268,8 @@ export class LandingSequence {
     this.stations.unlockSeats();
     const result: SequenceResult = { id: h.id, kind: h.kind, outcome, combined, seats, fuelDelta: Math.round(fuelDelta * 10) / 10, hullDamage: fx.hull };
     net.broadcast('landing:result', { ...result, landed: this.landed, crashSite: this.crashSite ? round(this.crashSite) : null } as unknown as Json);
+    // save/ autosaves after landing and takeoff (host only).
+    bus.emit('save:request', { reason: `${h.kind} ${outcome}` });
   }
 
   private pinTo(pos: THREE.Vector3, quat: THREE.Quaternion): void {
@@ -292,11 +297,12 @@ export class LandingSequence {
     this.landed = false;
   }
 
-  /** Save hook (register with save/ once it exports `registerSaveable`). */
+  /** Save hook, registered with save/ as `landing`. */
   getState(): LandingState {
     return { landed: this.landed, crashSite: this.crashSite ? round(this.crashSite) : null, recovery: this.recovery.getState() };
   }
-  setState(s: LandingState): void {
+  setState(s: LandingState | null | undefined): void {
+    if (!s) { this.crashSite = null; this.recovery.setState({ active: false, done: false, camp: null, parts: [] }); return; }
     this.landed = s.landed;
     this.crashSite = s.crashSite ? new THREE.Vector3(...s.crashSite) : null;
     this.rest.pos.copy(this.crashSite ?? this.pad).add(new THREE.Vector3(0, this.crashSite ? 1 : 2, 0));

@@ -8,7 +8,7 @@ Every machine makes one. The host runs the sequence; clients play their seat's m
 - Start calls `stations.lockSeats()`; the result calls `unlockSeats()`. Seat map comes from `stations.seats` at the start.
 - `update(dt, input)` every fixed step, with `LandingPanel.takeInput()`. When landed and idle, the host pins the ship on the ground.
 - `landed`, `crashSite`, `takeoffBlocker()` (null when takeoff is possible), `placeOnPad()` / `hover()` (host), `autoScale`.
-- `getState()` / `setState()` for save/ (register with `registerSaveable` once save/ lands; not wired yet).
+- Registered with save/ as `landing` (landed, crash site, recovery parts), and emits `save:request` after every landing, takeoff and finished recovery.
 
 ### Seat minigames (16 s, all at once)
 | Seat | Landing | Takeoff |
@@ -34,4 +34,4 @@ After a crash, 6 parts scatter 35 to 145 m from the wreck and 2 sit in the nativ
 - `landing:recovery { active, done, parts, installed, total, camp }` (HUD checklist; the panel draws it), `landing:recoveryComplete`, `landing:campVisit { player, partId }` for npcs/.
 - Drives src/ui through `ui:toast`, `ui:ping` (part markers) and `ui:prompt`.
 
-Not done yet: other players' on-foot avatars in the dev scene (the real on-foot game uses src/player/), natives actively carrying parts (they sit in the camp), save/ registration.
+Not done yet: other players' on-foot avatars in the dev scene (the real on-foot game uses src/player/), natives actively carrying parts (they sit in the camp).
