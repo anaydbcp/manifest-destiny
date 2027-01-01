@@ -10,6 +10,7 @@ import { enemies } from './index';
 import { EnemyManager } from './EnemyManager';
 import type { EnemyTarget } from './types';
 import { EnemyNetArena } from './netScene';
+import { BossArenaScene } from './bosses/scene';
 
 /** Stand-in player for the arena until the W2 player controller and W3 combat cards merge. */
 interface ArenaPlayer extends EnemyTarget {
@@ -308,5 +309,5 @@ class EnemyArena implements GameScene {
   }
 }
 
-const factory: SceneFactory = (game) => [new EnemyArena(game), new EnemyNetArena(game)];
+const factory: SceneFactory = (game) => [new EnemyArena(game), new EnemyNetArena(game), new BossArenaScene(game)];
 export default factory;

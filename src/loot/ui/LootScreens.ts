@@ -32,8 +32,11 @@ export class LootScreens {
   }
 
   toggle(mode: 'inventory' | 'workbench'): void {
+    const was = this.mode !== null;
     this.mode = this.mode === mode ? null : mode;
     this.el.classList.toggle('open', this.mode !== null);
+    // Tell the pause menu first, so freeing the pointer for this screen doesn't open it.
+    if (was !== (this.mode !== null)) bus.emit('ui:modal', { id: 'loot', open: this.mode !== null });
     this.onOpenChange(this.mode !== null);
     if (this.mode) this.render();
   }
@@ -106,6 +109,7 @@ export class LootScreens {
 
   dispose(): void {
     this.offs.forEach((f) => f());
+    if (this.mode !== null) bus.emit('ui:modal', { id: 'loot', open: false });
     this.el.remove();
   }
 }

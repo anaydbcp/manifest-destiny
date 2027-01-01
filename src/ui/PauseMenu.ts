@@ -32,6 +32,8 @@ export class PauseMenu {
   private listening: Action | null = null;
   /** Set false while in menus/lobby so losing pointer lock doesn't open pause. */
   playing = true;
+  /** Screens open that freed the pointer on purpose (`ui:modal`). */
+  private modals = new Set<string>();
   private offs: Array<() => void> = [];
 
   constructor(private input: InputManager, private isHost: () => boolean = () => true) {
@@ -40,8 +42,9 @@ export class PauseMenu {
     this.applySettings(settings.value);
     this.offs.push(
       bus.on('input:pointerLock', ({ locked }) => {
-        if (!locked && this.playing && !this.open) this.show();
+        if (!locked && this.playing && !this.open && this.modals.size === 0) this.show();
       }),
+      bus.on('ui:modal', ({ id, open }) => (open ? this.modals.add(id) : this.modals.delete(id))),
       bus.on('ui:settingsChanged', ({ settings: s }) => this.applySettings(s)),
     );
     window.addEventListener('keydown', this.onKey, true);

@@ -5,7 +5,7 @@ import { setLobbyStartScene } from '../net/lobby/LobbyScene';
 import { ChaseCamera, buildStarfield, shipInputFromFrame } from '../ship';
 import { StationPanel, STATIONS, STATION_LABEL } from '../ship/stations';
 import { LandingPanel } from '../landing';
-import { ObjectivePanel, toast } from '../ui';
+import { createUI, type GameUI } from '../ui';
 import { StoryUi } from '../story';
 import { initPhysics } from '../player';
 import { starmap, MapScreen } from '../starmap';
@@ -29,7 +29,7 @@ export class MainGameScene implements GameScene {
   private session!: GameSession;
   private landingPanel!: LandingPanel;
   private stationPanel!: StationPanel;
-  private objectivePanel!: ObjectivePanel;
+  private ui!: GameUI;
   private storyUi!: StoryUi;
   private stars = buildStarfield();
   private surface: Surface | null = null;
@@ -59,13 +59,15 @@ export class MainGameScene implements GameScene {
     net.entities.register(this.session.ship);
     this.landingPanel = new LandingPanel(this.session.landing).mount();
     this.stationPanel = new StationPanel(this.session.stations).mount();
-    this.objectivePanel = new ObjectivePanel().mount();
+    // HUD (vitals, ammo, team, pings), objective panel, GOON ATTACK meter, boss bar, pause menu, subtitles, toasts.
+    this.ui = createUI(this.game.input, () => net.isAuthority);
+    this.ui.menu.playing = false;
+    this.ui.hud.el.style.display = 'none';
     this.storyUi = new StoryUi(this.session.story).mount();
     Object.assign(this.label.style, { position: 'fixed', left: '50%', bottom: '18px', transform: 'translateX(-50%)', font: '600 13px system-ui', color: '#e6f1ff', textShadow: '0 1px 3px #000', pointerEvents: 'none' });
     document.getElementById('ui')?.appendChild(this.label);
     window.addEventListener('keydown', this.onKey);
     this.offs.push(
-      bus.on('ui:toast', (t) => toast(t.text, t.kind, t.ms)),
       bus.on('game:phase', (s) => this.onPhase(s.phase, s.planet, s.seed)),
       bus.on('landing:start', () => this.setFoot(false)),
     );
@@ -79,7 +81,7 @@ export class MainGameScene implements GameScene {
     this.clearPlanet();
     this.landingPanel.dispose();
     this.stationPanel.dispose();
-    this.objectivePanel.dispose();
+    this.ui.dispose();
     this.storyUi.dispose();
     this.label.remove();
     this.session.dispose();
@@ -126,6 +128,9 @@ export class MainGameScene implements GameScene {
   private setFoot(on: boolean): void {
     if (on === this.onFoot) return;
     this.onFoot = on;
+    // The on-foot HUD and losing-pointer-lock pause only make sense on the planet.
+    this.ui.hud.el.style.display = on ? '' : 'none';
+    this.ui.menu.playing = on;
     if (on) this.game.input.lock();
   }
 
@@ -174,6 +179,7 @@ export class MainGameScene implements GameScene {
     s.ship.frame(0.2, false);
     this.chase.update(s.ship.sim, dt);
     this.surface?.frame(alpha, dt);
+    if (this.onFoot) this.ui.hud.frame(this.camera);
     for (const pl of this.plugins) pl.frame?.(alpha, dt);
     this.stationPanel.frame(dt, this.onFoot ? null : s.stations.mySeat(), s.stations.isHopping());
     this.landingPanel.frame(dt);
@@ -182,7 +188,7 @@ export class MainGameScene implements GameScene {
     const planetName = s.state.planet.replace('planet.', '');
     this.label.textContent = s.landing.active ? '' : s.state.phase === 'orbit'
       ? `Orbit over ${planetName} · ${seat ? STATION_LABEL[seat] : 'no seat'} · N next seat · M star map · G land`
-      : s.state.phase === 'planet' ? `${planetName} · WASD move · LMB fire · R reload · hold E revive · G crash parts · B ${this.onFoot ? 'board' : 'get out'} · T take off` : '';
+      : s.state.phase === 'planet' ? `${planetName} · WASD move · LMB fire · R reload · E talk · hold E revive · G crash parts · I inventory · J workbench · H build · B ${this.onFoot ? 'board' : 'get out'} · T take off` : '';
   }
 }
 

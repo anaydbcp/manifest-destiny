@@ -5,6 +5,7 @@ import { injectStyles } from './styles';
 import { Hud } from './Hud';
 import { ObjectivePanel } from './ObjectivePanel';
 import { GoonMeter } from './GoonMeter';
+import { BossBar } from './BossBar';
 import { PauseMenu } from './PauseMenu';
 import { toast } from './widgets';
 import './events';
@@ -24,12 +25,13 @@ export * from './sound';
 export { h, uiRoot } from './dom';
 export { installTheme, safeColor, SAFE_COLORS } from './theme';
 export { Subtitles };
-export { Hud, ObjectivePanel, GoonMeter, PauseMenu };
+export { Hud, ObjectivePanel, GoonMeter, PauseMenu, BossBar };
 
 export interface GameUI {
   hud: Hud;
   objectives: ObjectivePanel;
   goonMeter: GoonMeter;
+  bossBar: BossBar;
   menu: PauseMenu;
   subtitles: Subtitles;
   dispose(): void;
@@ -42,16 +44,18 @@ export function createUI(input: InputManager, isHost: () => boolean = () => true
   const hud = new Hud().mount(root);
   const objectives = new ObjectivePanel().mount(root);
   const goonMeter = new GoonMeter().mount(root);
+  const bossBar = new BossBar().mount(root);
   const menu = new PauseMenu(input, isHost).mount(root);
   const subtitles = new Subtitles().mount(root);
   const offToast = bus.on('ui:toast', (t) => toast(t.text, t.kind, t.ms));
   return {
-    hud, objectives, goonMeter, menu, subtitles,
+    hud, objectives, goonMeter, bossBar, menu, subtitles,
     dispose() {
       offToast();
       hud.dispose();
       objectives.dispose();
       goonMeter.dispose();
+      bossBar.dispose();
       menu.dispose();
       subtitles.dispose();
     },

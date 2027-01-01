@@ -34,6 +34,8 @@ declare module '../core/EventBus' {
     'ui:subtitle': { speaker?: string; text: string; ms?: number };
     'ui:prompt': { key: string; text: string } | null;
     'ui:pauseChanged': { paused: boolean };
+    /** A screen that needs the mouse opened or closed (inventory, build menu...). Losing pointer lock while one is open doesn't pause. */
+    'ui:modal': { id: string; open: boolean };
     'ui:settingsChanged': { settings: import('./settings').Settings };
   }
 }
