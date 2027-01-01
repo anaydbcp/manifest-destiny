@@ -1,7 +1,16 @@
 import * as THREE from 'three';
+import { assets } from '../core/Assets';
 import { toonMaterial } from '../core/Renderer';
 
-/** Low-poly placeholder ship (used until a Kenney Space Kit ship is in the manifest). Faces -Z. */
+/** The crew ship's model (Ultimate Space Kit). Its nose is at +Z in the file. */
+export const CREW_SHIP_MODEL = 'quaternius-ultimate-space-kit.vehicles.spaceship_raetheredpanda';
+/** Length of the crew ship in metres (nose to tail), matching the placeholder hull. */
+const SHIP_LENGTH = 9;
+
+/**
+ * The crew ship. Faces -Z. Starts as low-poly shapes and swaps in the Ultimate Space Kit model
+ * (`CREW_SHIP_MODEL`) when it loads; the engine flame stays, moved to the model's tail.
+ */
 export function buildShipModel(): { root: THREE.Group; flame: THREE.Mesh } {
   const root = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.ConeGeometry(1.6, 8, 6), toonMaterial('#c9ced8'));
@@ -25,8 +34,34 @@ export function buildShipModel(): { root: THREE.Group; flame: THREE.Mesh } {
   const flameRoot = new THREE.Group();
   flameRoot.add(flame);
   for (const m of [hull, cockpit, wings, fin, turret, rear]) m.castShadow = true;
-  root.add(hull, cockpit, wings, fin, turret, rear, flameRoot);
+  const stand = new THREE.Group();
+  stand.name = 'ship:placeholder';
+  stand.add(hull, cockpit, wings, fin, turret, rear);
+  root.add(stand, flameRoot);
+  void swapInShipModel(root, stand, flameRoot);
   return { root, flame: flameRoot as unknown as THREE.Mesh };
+}
+
+async function swapInShipModel(root: THREE.Group, stand: THREE.Object3D, flameRoot: THREE.Object3D): Promise<void> {
+  if (!assets.has(CREW_SHIP_MODEL)) return;
+  const obj = await assets.instance(CREW_SHIP_MODEL);
+  if (obj.name === 'placeholder') return;
+  const holder = new THREE.Group();
+  holder.name = 'ship:model';
+  obj.rotation.y = Math.PI; // nose from +Z to -Z
+  holder.add(obj);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  const size = box.getSize(new THREE.Vector3());
+  const k = SHIP_LENGTH / Math.max(size.z, 0.01);
+  holder.scale.setScalar(k);
+  const c = box.getCenter(new THREE.Vector3()).multiplyScalar(k);
+  holder.position.set(-c.x, -c.y, -c.z);
+  holder.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  root.remove(stand);
+  root.add(holder);
+  // Engine glow just behind the tail.
+  flameRoot.position.set(0, 0, SHIP_LENGTH / 2 - 5.3 + 1.2);
 }
 
 /** Seeded asteroid field: returns meshes (instanced) and obstacle spheres. */
