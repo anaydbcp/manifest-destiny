@@ -85,7 +85,7 @@ export class Surface {
     scene.add(this.goonFx.root);
 
     // Native villages on the planet's village slots.
-    this.npcs = new NpcWorld(scene);
+    this.npcs = new NpcWorld(scene, { ground: (x, z) => this.planet.heightAt(x, z) });
     const people = PEOPLE[defs.get('planet', planetId).nativeFaction];
     if (people) this.planet.slots('village').forEach((v, i) => {
       this.npcs.addVillage({ id: `${planetId}.village.${i}`, people, name: `${defs.get('planet', planetId).name} village ${i + 1}`, origin: [v.x, v.z], seed: seed + i, authorityTrader: i === 0 });

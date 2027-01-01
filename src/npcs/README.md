@@ -7,7 +7,7 @@ attack, H end it cleared.
 
 ```ts
 import { NpcWorld, npcPlayerId } from '../npcs';
-const npcs = new NpcWorld(scene);                          // every machine
+const npcs = new NpcWorld(scene, { ground: (x, z) => planet.heightAt(x, z) }); // every machine; ground keeps villages on the terrain
 npcs.addVillage({ id: 'thessa.village.1', people: 'veyari', name: 'Rootfall', origin: [x, z], seed, authorityTrader: true });
 npcs.update(dt, players);                                  // each fixed step; ids = npcPlayerId(peerId)
 npcs.frame(dt, npcPlayerId(net.selfId), players);          // each frame

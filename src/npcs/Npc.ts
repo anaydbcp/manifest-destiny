@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assets, toonMaterial } from '../core';
 import { lerpAngle, type NetEntity, type SpawnInit } from '../net';
 import type { NpcActivity, NpcPeople, NpcRole } from './types';
+import { npcGround } from './ground';
 
 export interface NpcState {
   [k: string]: string | number;
@@ -87,7 +88,7 @@ export class Npc implements NetEntity<NpcState> {
   }
 
   get position(): { x: number; y: number; z: number } {
-    return { x: this.s.x, y: 0, z: this.s.z };
+    return { x: this.s.x, y: npcGround(this.s.x, this.s.z), z: this.s.z };
   }
   get alive(): boolean {
     return this.s.hp > 0;
@@ -145,7 +146,7 @@ export class Npc implements NetEntity<NpcState> {
   }
 
   private apply(): void {
-    this.object.position.set(this.s.x, 0, this.s.z);
+    this.object.position.set(this.s.x, npcGround(this.s.x, this.s.z), this.s.z);
     this.object.rotation.y = this.s.yaw;
   }
 

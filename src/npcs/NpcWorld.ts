@@ -8,6 +8,7 @@ import { Village, hash } from './Village';
 import { greeting, rumor, type CrewHistory, type DialogueOption } from './dialogue';
 import { DialogueBox } from './DialogueBox';
 import type { NpcPeople, QuestType, VillageDef } from './types';
+import { npcGround, setNpcGround, type GroundFn } from './ground';
 
 /** A player as npcs/ sees them. Ids: peer id, or 'local' offline (same as puzzles/). */
 export interface NpcPlayer {
@@ -90,7 +91,12 @@ export class NpcWorld implements NetEntity<WorldState> {
   private offs: Array<() => void> = [];
   private localId = 'local';
 
-  constructor(private root: THREE.Object3D) {
+  /**
+   * `ground` gives the terrain height so villages and villagers stand on it (default flat y = 0).
+   * Set it before `addVillage`.
+   */
+  constructor(private root: THREE.Object3D, opts: { ground?: GroundFn } = {}) {
+    setNpcGround(opts.ground ?? null);
     net.entities.define<NpcState>('npc', (init) => new Npc(init, this.root));
     if (!net.entities.get(this.id)) net.entities.register(this);
     this.offs.push(
@@ -116,7 +122,7 @@ export class NpcWorld implements NetEntity<WorldState> {
           if (v.burned || !this.players.some((p) => v.dist(p) < 60)) continue;
           this.raiseAlarm(v, null, 45, true);
           const guards = this.villagers(v.def.id).filter((n) => n.s.role === 'guard' && n.alive).length;
-          if (guards) bus.emit('npcs:alliesJoin', { village: v.def.id, people: v.def.people, count: guards, at: [v.center.x, 0, v.center.z] });
+          if (guards) bus.emit('npcs:alliesJoin', { village: v.def.id, people: v.def.people, count: guards, at: [v.center.x, npcGround(v.center.x, v.center.z), v.center.z] });
         }
       }),
       bus.on('goons:attackEnded', (e) => {
@@ -338,7 +344,7 @@ export class NpcWorld implements NetEntity<WorldState> {
       // Halfway there, raiders ambush the escort (the second player covers).
       if (q.progress === 0 && Math.hypot(n.s.x - q.x, n.s.z - q.z) < 25) {
         q.progress = 1;
-        bus.emit('npcs:raidWave', { village: q.village, at: [n.s.x + 10, 0, n.s.z + 10], count: 3 });
+        bus.emit('npcs:raidWave', { village: q.village, at: [n.s.x + 10, npcGround(n.s.x + 10, n.s.z + 10), n.s.z + 10], count: 3 });
       }
       if (Math.hypot(n.s.x - q.x, n.s.z - q.z) < 4) {
         this.endQuest(q, true);
@@ -353,7 +359,7 @@ export class NpcWorld implements NetEntity<WorldState> {
     } else if (q.type === 'defend') {
       q.timer = Math.max(0, Math.round((q.timer - dt) * 1000) / 1000);
       const before = Math.ceil((q.timer + dt) / 15);
-      if (Math.ceil(q.timer / 15) < before && q.timer > 0) bus.emit('npcs:raidWave', { village: q.village, at: [v.center.x + 30, 0, v.center.z], count: 4 });
+      if (Math.ceil(q.timer / 15) < before && q.timer > 0) bus.emit('npcs:raidWave', { village: q.village, at: [v.center.x + 30, npcGround(v.center.x + 30, v.center.z), v.center.z], count: 4 });
       if (q.timer === 0) {
         const giver = net.entities.get(q.giver);
         this.endQuest(q, giver instanceof Npc && giver.alive, 'the elder fell');
@@ -518,7 +524,7 @@ export class NpcWorld implements NetEntity<WorldState> {
         this.root.add(m);
         this.markers.set(q.id, m);
       }
-      m.position.set(q.x, q.type === 'findItem' ? 0.8 : q.type === 'repair' ? 0.8 : 0.1, q.z);
+      m.position.set(q.x, npcGround(q.x, q.z) + (q.type === 'findItem' ? 0.8 : q.type === 'repair' ? 0.8 : 0.1), q.z);
       if (q.type === 'findItem') m.rotation.y += 0.03;
     }
     for (const [id, m] of this.markers) if (!live.has(id)) (m.removeFromParent(), this.markers.delete(id));
@@ -547,6 +553,7 @@ export class NpcWorld implements NetEntity<WorldState> {
     net.entities.despawn(this.id);
     for (const v of this.villages.values()) v.group.removeFromParent();
     this.villages.clear();
+    setNpcGround(null);
   }
 }
 
