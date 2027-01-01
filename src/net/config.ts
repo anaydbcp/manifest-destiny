@@ -18,7 +18,8 @@ export const NET_CONFIG = {
  * Base URL of the room server (the W1 Worker).
  * 1. `?server=http://host:8787` in the page URL (saved for the tab).
  * 2. In `npm run dev` (Vite), `http://<same host>:8787`, where `wrangler dev` listens.
- * 3. Otherwise the page's own origin (the Worker serves the built game itself).
+ * 3. `VITE_ROOM_SERVER` set at build time (the GitHub Pages build points at the deployed Worker).
+ * 4. Otherwise the page's own origin (the Worker serves the built game itself).
  */
 export function roomServerUrl(): string {
   const fromQuery = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('server') : null;
@@ -38,6 +39,8 @@ export function roomServerUrl(): string {
   }
   if (typeof location === 'undefined') return 'http://localhost:8787';
   if (import.meta.env?.DEV) return `${location.protocol}//${location.hostname}:8787`;
+  const built = import.meta.env?.VITE_ROOM_SERVER as string | undefined;
+  if (built) return built.replace(/\/$/, '');
   return location.origin;
 }
 
