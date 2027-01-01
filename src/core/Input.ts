@@ -16,8 +16,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   moveRight: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
   sprint: ['ShiftLeft'],
-  crouch: ['ControlLeft', 'KeyC'],
-  dodge: ['AltLeft', 'KeyQ'],
+  crouch: ['KeyC'],
+  dodge: ['KeyQ'],
   interact: ['KeyE'],
   fire: ['Mouse0'],
   aim: ['Mouse2'],
@@ -27,7 +27,11 @@ export const DEFAULT_BINDINGS: Bindings = {
   pause: ['Escape', 'KeyP'],
 };
 
-const STORAGE_KEY = 'md.bindings';
+const STORAGE_KEY = 'md.bindings.v2';
+
+/** Modifier keys trigger browser shortcuts (Ctrl+W closes the tab), so they can never be bound. */
+const FORBIDDEN = /^(Control|Alt|Meta|OS)/;
+const isAllowed = (code: string) => !FORBIDDEN.test(code);
 
 /** Snapshot of input for one simulation step; serializable so net/ can send it. */
 export interface InputFrame {
@@ -106,7 +110,7 @@ export class InputManager {
   }
 
   rebind(action: Action, codes: string[]): void {
-    this.bindings[action] = codes;
+    this.bindings[action] = codes.filter(isAllowed);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.bindings));
   }
 
@@ -119,7 +123,14 @@ export class InputManager {
     const base = structuredClone(DEFAULT_BINDINGS);
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) Object.assign(base, JSON.parse(raw) as Partial<Bindings>);
+      localStorage.removeItem('md.bindings');
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<Bindings>;
+        for (const [a, codes] of Object.entries(saved) as [Action, string[]][]) {
+          const ok = Array.isArray(codes) ? codes.filter(isAllowed) : [];
+          if (a in base && ok.length) base[a] = ok;
+        }
+      }
     } catch {
       /* ignore bad storage */
     }
