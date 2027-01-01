@@ -28,7 +28,8 @@ async function boot(): Promise<void> {
     }
   }
 
-  const wanted = new URLSearchParams(location.search).get('scene') ?? 'test';
+  // Default entry: the lobby (host or join), whose Start opens the main game scene (`?scene=game` plays solo).
+  const wanted = new URLSearchParams(location.search).get('scene') ?? 'lobby';
   setProgress(0.9, `Entering ${wanted}…`);
   try {
     await game.scenes.switchTo(wanted);
