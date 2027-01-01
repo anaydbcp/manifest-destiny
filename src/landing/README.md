@@ -30,7 +30,7 @@ After a crash, 6 parts scatter 35 to 145 m from the wreck and 2 sit in the nativ
 
 ## Events
 - `landing:start { id, kind, duration, seed }`, `landing:result { id, kind, outcome, combined, seats, fuelDelta, hullDamage }` (save/ can autosave on result).
-- `landing:goonPressure { amount, reason, forceAttack, at }` for src/goons/ (crash sets `forceAttack`). Host only.
+- To src/goons/ (host only): a crash emits `goons:force { trigger: 'crash' }`, a normal landing emits `goons:landed` (starts the quiet period), and rough landings and failed takeoffs add `goons:pressure` (reason `loud`).
 - `landing:recovery { active, done, parts, installed, total, camp }` (HUD checklist; the panel draws it), `landing:recoveryComplete`, `landing:campVisit { player, partId }` for npcs/.
 - Drives src/ui through `ui:toast`, `ui:ping` (part markers) and `ui:prompt`.
 

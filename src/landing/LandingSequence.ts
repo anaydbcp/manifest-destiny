@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bus, mulberry32 } from '../core';
 import { net, type Json } from '../net';
 import { registerSaveable } from '../save';
+import type {} from '../goons/events';
 import type { ShipEntity } from '../ship';
 import { STATIONS, type Seats, type StationId, type StationSystem } from '../ship/stations';
 import { makeMinigame, NO_MINI_INPUT, type MiniInput, type Minigame } from './minigames';
@@ -246,16 +247,17 @@ export class LandingSequence {
       sim.quat.setFromEuler(new THREE.Euler(0.35, rng() * Math.PI * 2, 0.25));
       this.landed = true;
       this.recovery.start(crashSite, h.seed);
-      bus.emit('landing:goonPressure', { amount: 100, reason: 'crash', forceAttack: true, at: round(crashSite) });
+      bus.emit('goons:force', { trigger: 'crash', at: vec(crashSite) });
     } else if (h.kind === 'landing') {
       sim.pos.copy(this.pad).add(new THREE.Vector3(0, 2, 0));
       sim.quat.identity();
       this.landed = true;
-      if (outcome === 'rough') bus.emit('landing:goonPressure', { amount: 10, reason: 'rough', forceAttack: false, at: round(this.pad) });
+      bus.emit('goons:landed', {});
+      if (outcome === 'rough') bus.emit('goons:pressure', { amount: 10, reason: 'loud', at: vec(this.pad) });
     } else if (outcome === 'failedTakeoff') {
       sim.pos.copy(this.pad).add(new THREE.Vector3(0, 2, 0));
       this.landed = true;
-      bus.emit('landing:goonPressure', { amount: 25, reason: 'failedTakeoff', forceAttack: false, at: round(this.pad) });
+      bus.emit('goons:pressure', { amount: 25, reason: 'loud', at: vec(this.pad) });
     } else {
       sim.pos.copy(this.pad).add(new THREE.Vector3(0, ORBIT_HEIGHT, 0));
       sim.quat.identity();
@@ -317,6 +319,7 @@ export class LandingSequence {
 }
 
 function easeInOut(t: number): number { return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; }
+function vec(v: THREE.Vector3): { x: number; y: number; z: number } { return { x: v.x, y: v.y, z: v.z }; }
 function round(v: THREE.Vector3): [number, number, number] {
   return [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
 }

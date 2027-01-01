@@ -50,8 +50,6 @@ declare module '../core/EventBus' {
     'landing:start': { id: number; kind: SequenceKind; duration: number; seed: number };
     /** The sequence ended. Save/ autosaves on this; ship stats are already applied by the host. */
     'landing:result': SequenceResult;
-    /** Goon pressure source for src/goons/. `forceAttack` means start an attack (crash landings). */
-    'landing:goonPressure': { amount: number; reason: 'crash' | 'failedTakeoff' | 'rough'; forceAttack: boolean; at: [number, number, number] };
     /** Crash recovery checklist (HUD and objectives can read it). */
     'landing:recovery': RecoveryView;
     /** All parts are back and installed: the ship can take off again. */
