@@ -44,7 +44,8 @@ export class NetPlayer implements NetEntity<PlayerWire, Json> {
     this.ctrl = new PlayerController(init.id, world, { x: p[0]!, y: p[1]!, z: p[2]! });
     this.rig = new PlayerRig(1.8, color);
     parent.add(this.rig.root);
-    if (init.state.p) this.ctrl.setState(fromWire(this.id, init.state));
+    // A spawn may carry only a position (`{ p }`); apply the full state only when it is there.
+    if (init.state.p && init.state.v) this.ctrl.setState(fromWire(this.id, init.state));
   }
 
   getState(): PlayerWire {
