@@ -58,6 +58,8 @@ export class ObjectiveRunner {
   private started = false;
   private defendWave = 0;
   private carrier: string | null = null;
+  /** Puzzle ids already counted this stage (content/ also relays some as objectives:puzzleSolved). */
+  private solved = new Set<string>();
   private offs: Array<() => void> = [];
 
   constructor(opts: ObjectiveRunnerOptions = {}) {
@@ -72,11 +74,14 @@ export class ObjectiveRunner {
       bus.on('objectives:carryStart', ({ itemId, by }) => { if (this.current?.carry && this.wants(itemId)) this.setCarrier(by, itemId); }),
       bus.on('objectives:interacted', ({ targetId }) => c(targetId)),
       bus.on('objectives:reached', ({ poiId }) => c(poiId)),
-      bus.on('objectives:puzzleSolved', ({ id }) => c(id)),
+      bus.on('objectives:puzzleSolved', ({ id }) => this.puzzle(id)),
+      // Co-op puzzles (W7) and help-NPC quests (W9) report with their own events.
+      bus.on('puzzles:solved', ({ id, tag }) => this.puzzle(id, tag)),
+      bus.on('npcs:questDone', ({ id, type }) => { c(id); c(`npcQuest.${type}`); c('npcQuest.any'); }),
       bus.on('objectives:bossKilled', ({ id }) => c(id)),
       bus.on('objectives:npcQuestDone', ({ id }) => c(id)),
       bus.on('enemies:enemyKilled', ({ defId }) => c(defId)),
-      bus.on('dungeons:puzzleSolved', ({ roomId }) => { c(roomId); c('puzzle.any'); }),
+      bus.on('dungeons:puzzleSolved', ({ roomId }) => this.puzzle(roomId)),
       bus.on('dungeons:vaultOpened', ({ dungeonId }) => { c(dungeonId); c('dungeon.any'); }),
       bus.on('combat:crewWiped', () => this.wipe()),
       bus.on('net:peerJoined', () => this.publish()),
@@ -156,6 +161,15 @@ export class ObjectiveRunner {
     this.checkDone();
   }
 
+  /** A puzzle counts once per stage, whichever event reports it: by id, by tag, and for `puzzle.any`. */
+  private puzzle(id: string, tag?: string): void {
+    if (!this.isHost || this.solved.has(id)) return;
+    this.solved.add(id);
+    this.credit(id);
+    if (tag) this.credit(`puzzle.tag.${tag}`);
+    this.credit('puzzle.any');
+  }
+
   private checkDone(): void {
     const s = this.current;
     if (!s || !s.targets.every((t) => (this.progress.get(t.id) ?? 0) >= t.count)) return;
@@ -172,6 +186,7 @@ export class ObjectiveRunner {
   private enterStage(): void {
     const s = this.current;
     this.progress.clear();
+    this.solved.clear();
     this.defendWave = 0;
     this.setCarrier(null, null);
     if (!s) return;

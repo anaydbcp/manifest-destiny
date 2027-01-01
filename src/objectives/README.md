@@ -18,11 +18,11 @@ Registers with save/ as `objectives` (stage, checkpoint, per-target progress) an
 | --- | --- |
 | `collect` (and retrieve, with `carry: true`) | `objectives:collected { itemId }`; `objectives:carryStart` makes the carrier slow and unable to shoot via `objectives:carrier` |
 | `kill` / hunt, `boss` | `enemies:enemyKilled` (by def id), `objectives:bossKilled { id }` |
-| `puzzle` | `objectives:puzzleSolved { id }`, `dungeons:puzzleSolved` (room id, or target `puzzle.any`) |
+| `puzzle` | `puzzles:solved { id, tag? }` (W7), `objectives:puzzleSolved { id }`, `dungeons:puzzleSolved` (room id). Each puzzle counts once per stage, toward its id, `puzzle.tag.<tag>` and `puzzle.any` |
 | `dungeon` | `dungeons:vaultOpened` (dungeon id, or target `dungeon.any`) |
 | `interact` / restore N relays | `objectives:interacted { targetId }` |
 | `reach` | `objectives:reached { poiId }` |
-| `npcQuest`, `escort` | `objectives:npcQuestDone { id }` |
+| `npcQuest`, `escort` | `npcs:questDone { id, type }` (W9) toward its id, `npcQuest.<type>` (escort, rescue, repair, findItem, defend) and `npcQuest.any`; `objectives:npcQuestDone { id }` |
 | `defend` | target count = seconds; charges while anyone stands in the zone, waves from src/enemies every `defendEvery` s |
 | any | `objectives:credit { targetId, count? }` |
 
