@@ -3,57 +3,116 @@ import { assets, toonMaterial } from '../core';
 import type { PlayerAnim, PlayerState } from './types';
 
 /**
- * Visual for a player: Quaternius Ultimate Modular Characters parts + Universal Animation
- * Library clips through an AnimationMixer. Falls back to a toon capsule if assets are missing.
+ * Visual for a player: one whole Quaternius Ultimate Modular Character (glTF) driven by the
+ * clips inside its own GLB. The Universal Animation Library uses another skeleton, so it is
+ * not used here. Falls back to a toon capsule if the model can't load.
  */
 export interface RigConfig {
-  /** Manifest ids (or paths) of the character parts, e.g. head, torso, legs, feet. The first part carries the skeleton. */
-  parts: string[];
-  /** Manifest ids (or paths) of animation library GLBs (UAL 1 and 2). */
-  animLibraries: string[];
+  /** Manifest id (or path) of a whole rigged character. */
+  character: string;
   /** Body color for the placeholder. */
   color?: THREE.ColorRepresentation;
 }
 
-/** Keyword matches against clip names in the animation libraries, first match wins. */
-const CLIP_KEYWORDS: Record<PlayerAnim, string[]> = {
-  idle: ['idle_loop', 'idle'],
-  walk: ['walk_loop', 'walk'],
-  run: ['sprint_loop', 'jog_fwd', 'run', 'sprint'],
-  jump: ['jump_start', 'jump'],
-  fall: ['jump_loop', 'fall', 'jump'],
-  crouch: ['crouch_idle', 'crouch'],
-  crouchWalk: ['crouch_fwd', 'crouch_walk', 'crouch'],
-  dodge: ['roll', 'dodge'],
-  aim: ['pistol_aim', 'aim', 'idle_gun', 'gun'],
-  downed: ['death', 'downed', 'crawl'],
-  revive: ['interact', 'pickup', 'revive'],
-  jetpack: ['jump_loop', 'fall', 'jump'],
-  climb: ['climb', 'jump'],
-};
-const ONE_SHOT: PlayerAnim[] = ['jump', 'dodge', 'downed', 'revive', 'climb'];
+export const DEFAULT_CHARACTER = 'quaternius-ultimate-modular-characters.characters.spacesuit';
+const CHARACTER_PACK = 'quaternius-ultimate-modular-characters';
+const CHARACTER_KEY = 'md.character';
 
-/** Guess the default Quaternius/UAL manifest ids from tags if none are given. */
-export function defaultRigConfig(): RigConfig {
-  const parts = assets.find({ tag: 'character-part' });
-  const anims = assets.find({ tag: 'animation-library' });
-  return { parts: parts.slice(0, 4), animLibraries: anims };
+/** The 11 selectable player characters (tag `character` in the modular characters pack). */
+export function playerCharacters(): string[] {
+  // Skip alias entries (e.g. char.pirate) so each character shows once.
+  const ids = assets.find({ tag: 'character', pack: CHARACTER_PACK }).filter((id) => id.startsWith(`${CHARACTER_PACK}.`));
+  return ids.length ? ids : [DEFAULT_CHARACTER];
 }
+
+/** Short display name, e.g. "Spacesuit". */
+export function characterName(id: string): string {
+  const last = id.split('.').pop() ?? id;
+  return last.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Saved pick from `?character=<name|id>` or local storage, else the Spacesuit. */
+export function chosenCharacter(): string {
+  const all = playerCharacters();
+  const match = (v: string | null) => (v ? all.find((id) => id === v || id.endsWith(`.${v.toLowerCase()}`)) : undefined);
+  let fromUrl: string | null = null;
+  let stored: string | null = null;
+  try {
+    fromUrl = new URLSearchParams(globalThis.location?.search ?? '').get('character');
+    stored = globalThis.localStorage?.getItem(CHARACTER_KEY) ?? null;
+  } catch {
+    /* no browser storage */
+  }
+  return match(fromUrl) ?? match(stored) ?? DEFAULT_CHARACTER;
+}
+
+export function saveCharacterChoice(id: string): void {
+  try {
+    globalThis.localStorage?.setItem(CHARACTER_KEY, id);
+  } catch {
+    /* no browser storage */
+  }
+}
+
+export function defaultRigConfig(character = chosenCharacter()): RigConfig {
+  return { character };
+}
+
+/**
+ * Clip names inside each modular character, first match wins. The pack has no jump, fall,
+ * crouch, jetpack or climb clips, so those reuse Idle / Walk / Idle_Neutral and the rig adds a
+ * pose offset (see POSE) as a stand-in.
+ */
+const CLIPS: Record<PlayerAnim, string[]> = {
+  idle: ['Idle_Gun', 'Idle'],
+  walk: ['Walk'],
+  run: ['Run'],
+  jump: ['Idle_Neutral', 'Idle'],
+  fall: ['Idle_Neutral', 'Idle'],
+  crouch: ['Idle_Gun', 'Idle'],
+  crouchWalk: ['Walk'],
+  dodge: ['Roll'],
+  aim: ['Idle_Gun_Pointing', 'Idle_Gun'],
+  downed: ['Death'],
+  revive: ['Interact'],
+  jetpack: ['Idle_Neutral', 'Idle'],
+  climb: ['Interact'],
+};
+/** Stand-in pose for anims with no clip of their own: vertical squash, lean (rad), clip speed. */
+const POSE: Partial<Record<PlayerAnim, { squash: number; lean: number; speed: number }>> = {
+  crouch: { squash: 0.72, lean: 0.15, speed: 1 },
+  crouchWalk: { squash: 0.72, lean: 0.2, speed: 0.8 },
+  jump: { squash: 0.92, lean: -0.1, speed: 0.6 },
+  fall: { squash: 1, lean: 0.08, speed: 0.4 },
+  jetpack: { squash: 1, lean: 0.25, speed: 0.4 },
+  climb: { squash: 1, lean: -0.2, speed: 1.4 },
+};
+/** Extra clips keyed by their own name (strafing and one-shot overlays). */
+const EXTRA = ['Run_Back', 'Run_Left', 'Run_Right', 'Gun_Shoot', 'Idle_Gun_Shoot', 'Run_Shoot', 'HitRecieve', 'HitRecieve_2'];
+const ONE_SHOT: PlayerAnim[] = ['dodge', 'downed', 'revive', 'climb'];
 
 export class PlayerRig {
   readonly root = new THREE.Group();
+  /** Manifest id of the loaded character, or null while the capsule shows. */
+  character: string | null = null;
+  private model: THREE.Object3D | null = null;
+  private pose = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<PlayerAnim, THREE.AnimationAction>();
-  private current: PlayerAnim | null = null;
+  private extra = new Map<string, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
+  private currentAnim: PlayerAnim | null = null;
+  private overlay: THREE.AnimationAction | null = null;
   private placeholder: THREE.Group;
   private bob = 0;
+  private loadToken = 0;
   /** Interpolation buffers for remote players. */
   private prev = new THREE.Vector3();
   private next = new THREE.Vector3();
   private prevYaw = 0;
   private nextYaw = 0;
 
-  constructor(height = 1.8, color: THREE.ColorRepresentation = '#e0a040') {
+  constructor(private height = 1.8, color: THREE.ColorRepresentation = '#e0a040') {
     this.placeholder = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, height - 0.7, 4, 10), toonMaterial(color));
     body.position.y = height / 2;
@@ -63,58 +122,59 @@ export class PlayerRig {
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.22), toonMaterial('#555b6e'));
     pack.position.set(0, height * 0.6, 0.38);
     this.placeholder.add(body, visor, pack);
+    this.root.add(this.pose);
     this.root.add(this.placeholder);
   }
 
-  /** Load model parts and clips. Safe to skip: the placeholder keeps working. */
-  async load(cfg: RigConfig): Promise<void> {
-    if (!cfg.parts.length) return;
+  /** Load a character and its clips. Safe to skip or fail: the capsule keeps working. Call again to swap characters. */
+  async load(cfg: RigConfig = defaultRigConfig()): Promise<boolean> {
+    const token = ++this.loadToken;
     try {
-      const gltfs = await Promise.all(cfg.parts.map((p) => assets.loadGLTF(p)));
-      const base = (await assets.instance(cfg.parts[0])) as THREE.Object3D;
-      // Bind extra parts' skinned meshes to the base skeleton by bone name.
-      const baseSkinned = findSkinned(base);
-      for (let i = 1; i < gltfs.length; i++) {
-        const part = (await assets.instance(cfg.parts[i])) as THREE.Object3D;
-        part.traverse((o) => {
-          const sm = o as THREE.SkinnedMesh;
-          if (sm.isSkinnedMesh && baseSkinned) {
-            const bones = sm.skeleton.bones.map((b) => baseSkinned.skeleton.getBoneByName(b.name) ?? b);
-            sm.bind(new THREE.Skeleton(bones, sm.skeleton.boneInverses), sm.bindMatrix);
-          }
-        });
-        base.add(part);
-      }
-      const clips: THREE.AnimationClip[] = [...gltfs.flatMap((g) => g.animations)];
-      for (const lib of cfg.animLibraries) {
-        try {
-          clips.push(...(await assets.loadGLTF(lib)).animations);
-        } catch {
-          /* missing library */
-        }
-      }
-      // Face -Z like the controller.
-      base.rotation.y = Math.PI;
-      this.mixer = new THREE.AnimationMixer(base);
-      for (const anim of Object.keys(CLIP_KEYWORDS) as PlayerAnim[]) {
-        const clip = pickClip(clips, CLIP_KEYWORDS[anim]);
+      const gltf = await assets.loadGLTF(cfg.character);
+      const model = await assets.instance(cfg.character);
+      if (token !== this.loadToken) return false;
+      if (!hasSkinned(model)) throw new Error(`no skinned mesh in ${cfg.character}`);
+      fitToHeight(model, this.height);
+      // glTF characters face +Z; the controller faces -Z.
+      model.rotation.y = Math.PI;
+      this.unloadModel();
+      this.model = model;
+      this.pose.add(model);
+      this.mixer = new THREE.AnimationMixer(model);
+      const clips = gltf.animations;
+      for (const anim of Object.keys(CLIPS) as PlayerAnim[]) {
+        const clip = pickClip(clips, CLIPS[anim]);
         if (!clip) continue;
-        const a = this.mixer.clipAction(clip);
-        if (ONE_SHOT.includes(anim) && anim !== 'downed') {
+        // Each anim gets its own action so stand-ins can run at their own speed.
+        const a = this.mixer.clipAction(clip.clone());
+        if (ONE_SHOT.includes(anim)) {
           a.setLoop(THREE.LoopOnce, 1);
           a.clampWhenFinished = true;
         }
-        if (anim === 'downed') {
-          a.setLoop(THREE.LoopOnce, 1);
-          a.clampWhenFinished = true;
-        }
+        a.timeScale = POSE[anim]?.speed ?? 1;
         this.actions.set(anim, a);
       }
-      this.root.remove(this.placeholder);
-      this.root.add(base);
+      for (const name of EXTRA) {
+        const clip = pickClip(clips, [name]);
+        if (clip) this.extra.set(name, this.mixer.clipAction(clip));
+      }
+      this.character = cfg.character;
+      this.placeholder.visible = false;
+      return true;
     } catch (err) {
-      console.warn('[PlayerRig] character assets unavailable, using placeholder', err);
+      if (token === this.loadToken) console.warn('[PlayerRig] character unavailable, using placeholder', err);
+      return false;
     }
+  }
+
+  /** Fire animation on the upper body (one shot, blended over the current clip). */
+  playShoot(): void {
+    this.playOverlay(this.currentAnim === 'run' ? 'Run_Shoot' : this.currentAnim === 'aim' ? 'Idle_Gun_Shoot' : 'Gun_Shoot');
+  }
+
+  /** Flinch when hit. */
+  playHit(): void {
+    this.playOverlay(Math.random() < 0.5 ? 'HitRecieve' : 'HitRecieve_2');
   }
 
   /** Snap to a state (local player) every frame. */
@@ -124,7 +184,7 @@ export class PlayerRig {
     this.animate(state, frameDt);
   }
 
-  /** Remote players: push a new network state; `frame(alpha)` interpolates between the last two. */
+  /** Remote players: push a new network state; `interpolate(alpha)` blends between the last two. */
   pushRemote(state: PlayerState, height: number): void {
     this.prev.copy(this.next);
     this.prevYaw = this.nextYaw;
@@ -139,8 +199,13 @@ export class PlayerRig {
 
   private animate(state: PlayerState, frameDt: number): void {
     if (this.mixer) {
-      this.play(state.anim);
+      this.play(state);
+      const pose = POSE[state.anim];
+      const k = 1 - Math.exp(-frameDt * 12);
+      this.pose.scale.y += ((pose?.squash ?? 1) - this.pose.scale.y) * k;
+      this.pose.rotation.x += (-(pose?.lean ?? 0) - this.pose.rotation.x) * k;
       this.mixer.update(frameDt);
+      if (this.overlay && !this.overlay.isRunning()) this.overlay = null;
       return;
     }
     // Placeholder: crouch squash, dodge tilt, walk bob, downed lie-down.
@@ -153,33 +218,90 @@ export class PlayerRig {
     p.position.z = state.downed ? 0.6 : 0;
   }
 
-  private play(anim: PlayerAnim): void {
-    if (anim === this.current) return;
-    const next = this.actions.get(anim) ?? this.actions.get('idle');
-    const prev = this.current ? this.actions.get(this.current) : undefined;
-    this.current = anim;
-    if (!next || next === prev) return;
-    next.reset().fadeIn(0.15).play();
+  /** Pick the action for this state, including Run_Back/Left/Right from velocity vs. facing. */
+  private play(state: PlayerState): void {
+    let action = this.actions.get(state.anim) ?? this.actions.get('idle') ?? null;
+    if (state.anim === 'run' || (state.anim === 'walk' && state.aiming)) {
+      const dir = strafeDir(state);
+      const side = dir === 'back' ? 'Run_Back' : dir === 'left' ? 'Run_Left' : dir === 'right' ? 'Run_Right' : null;
+      const strafe = side ? this.extra.get(side) : undefined;
+      if (strafe) {
+        strafe.timeScale = state.anim === 'walk' ? 0.6 : 1;
+        action = strafe;
+      }
+    }
+    this.currentAnim = state.anim;
+    if (!action || action === this.current) return;
+    const prev = this.current;
+    this.current = action;
+    action.reset().fadeIn(0.15).play();
     prev?.fadeOut(0.15);
   }
 
-  dispose(): void {
+  private playOverlay(name: string): void {
+    const a = this.extra.get(name);
+    if (!a || !this.mixer) return;
+    this.overlay?.stop();
+    a.setLoop(THREE.LoopOnce, 1);
+    a.reset();
+    a.setEffectiveWeight(0.8);
+    a.fadeIn(0.05).play();
+    a.fadeOut(Math.max(0.1, a.getClip().duration * 0.5));
+    this.overlay = a;
+  }
+
+  private unloadModel(): void {
     this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.actions.clear();
+    this.extra.clear();
+    this.current = null;
+    this.overlay = null;
+    this.model?.removeFromParent();
+    this.model = null;
+  }
+
+  dispose(): void {
+    this.unloadModel();
     this.root.removeFromParent();
   }
 }
 
-function findSkinned(o: THREE.Object3D): THREE.SkinnedMesh | null {
-  let found: THREE.SkinnedMesh | null = null;
+/** 'forward' | 'back' | 'left' | 'right' from horizontal velocity relative to facing (-Z at yaw 0). */
+export function strafeDir(state: Pick<PlayerState, 'vel' | 'yaw'>): 'forward' | 'back' | 'left' | 'right' | 'none' {
+  const vx = state.vel[0], vz = state.vel[2];
+  if (Math.hypot(vx, vz) < 0.3) return 'none';
+  const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
+  const rx = Math.cos(state.yaw), rz = -Math.sin(state.yaw);
+  const f = vx * fx + vz * fz;
+  const r = vx * rx + vz * rz;
+  if (Math.abs(f) >= Math.abs(r)) return f >= 0 ? 'forward' : 'back';
+  return r >= 0 ? 'right' : 'left';
+}
+
+function hasSkinned(o: THREE.Object3D): boolean {
+  let found = false;
   o.traverse((c) => {
-    if (!found && (c as THREE.SkinnedMesh).isSkinnedMesh) found = c as THREE.SkinnedMesh;
+    if ((c as THREE.SkinnedMesh).isSkinnedMesh) found = true;
   });
   return found;
 }
 
-function pickClip(clips: THREE.AnimationClip[], keys: string[]): THREE.AnimationClip | undefined {
-  for (const k of keys) {
-    const c = clips.find((c) => c.name.toLowerCase().replace(/[\s-]/g, '_').includes(k));
+/** Scale the model so it stands `height` tall with its feet at y = 0. */
+function fitToHeight(model: THREE.Object3D, height: number): void {
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const h = box.max.y - box.min.y;
+  if (!(h > 0.01)) return;
+  const k = height / h;
+  model.scale.multiplyScalar(k);
+  model.position.y -= box.min.y * k;
+}
+
+function pickClip(clips: THREE.AnimationClip[], names: string[]): THREE.AnimationClip | undefined {
+  const norm = (s: string) => s.toLowerCase().replace(/[\s-]/g, '_').replace(/^.*\|/, '');
+  for (const n of names) {
+    const c = clips.find((c) => norm(c.name) === norm(n));
     if (c) return c;
   }
   return undefined;

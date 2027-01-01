@@ -51,7 +51,9 @@ export class PlayerController {
     this.tuning = { ...DEFAULT_TUNING, ...tuning };
     this.health = new HealthComponent(id, 100);
     const t = this.tuning;
-    this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, spawn.y, spawn.z));
+    // `spawn` is the feet position, like teleport(); the body origin sits half a height above it.
+    const cy = spawn.y + t.height / 2;
+    this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, cy, spawn.z));
     this.collider = world.createCollider(this.capsule(t.height), this.body);
     this.cc = world.createCharacterController(0.02);
     this.cc.enableAutostep(0.35, 0.2, false);
@@ -59,7 +61,7 @@ export class PlayerController {
     this.cc.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.cc.setApplyImpulsesToDynamicBodies(true);
     this.s = {
-      id, pos: [spawn.x, spawn.y, spawn.z], vel: [0, 0, 0], yaw: 0, pitch: 0,
+      id, pos: [spawn.x, cy, spawn.z], vel: [0, 0, 0], yaw: 0, pitch: 0,
       stamina: t.maxStamina, fuel: t.maxFuel, grounded: false, crouching: false, aiming: false,
       dodgeT: 0, dodgeDir: [0, 0], climbT: 0, downed: false, anim: 'idle', hp: 100, maxHp: 100,
     };

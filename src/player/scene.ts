@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { addToonLighting, bus, makeSkyPlaceholder, mulberry32, toonMaterial, type Game, type GameScene, type SceneFactory } from '../core';
 import { addGround, addStaticBox, createWorld, initPhysics, type RAPIER } from './physics';
 import { PlayerController } from './PlayerController';
-import { PlayerRig, defaultRigConfig } from './PlayerRig';
+import { PlayerRig, characterName, defaultRigConfig, playerCharacters, saveCharacterChoice } from './PlayerRig';
 import { ShoulderCamera } from './ShoulderCamera';
 import { toPlayerInput } from './types';
 
-/** `?scene=player` — run, jump, dodge, jetpack, climb ledges and aim. V swaps shoulder. */
+/** `?scene=player` — run, jump, dodge, jetpack, climb ledges and aim. V swaps shoulder, [ and ] change character, LMB plays the shoot clip. */
 class PlayerTestScene implements GameScene {
   readonly id = 'player';
   readonly scene = new THREE.Scene();
@@ -47,7 +47,7 @@ class PlayerTestScene implements GameScene {
       addStaticBox(this.world, x, hy, z, hx, hy, hz);
     }
 
-    this.player = new PlayerController('local', this.world, { x: 0, y: 1, z: 5 });
+    this.player = new PlayerController('local', this.world, { x: 0, y: 0.05, z: 5 });
     this.scene.add(this.rig.root);
     void this.rig.load(defaultRigConfig());
 
@@ -64,7 +64,16 @@ class PlayerTestScene implements GameScene {
 
   private onKey = (e: KeyboardEvent) => {
     if (e.code === 'KeyV') this.cam.swapShoulder();
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') this.cycleCharacter(e.code === 'BracketRight' ? 1 : -1);
   };
+
+  private cycleCharacter(step: number): void {
+    const all = playerCharacters();
+    const i = Math.max(0, all.indexOf(this.rig.character ?? ''));
+    const next = all[(i + step + all.length) % all.length];
+    saveCharacterChoice(next);
+    void this.rig.load(defaultRigConfig(next));
+  }
 
   private addPing(p: [number, number, number]): void {
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), toonMaterial('#ffd23f', { emissive: '#aa7700' }));
@@ -79,6 +88,7 @@ class PlayerTestScene implements GameScene {
     this.yaw -= f.look.x * 0.0022;
     this.pitch = THREE.MathUtils.clamp(this.pitch - f.look.y * 0.0022, -1.3, 1.3);
     this.player.applyInput(toPlayerInput(f, this.yaw, this.pitch));
+    if (f.pressed.fire) this.rig.playShoot();
     this.player.step(dt);
     this.world.step();
   }
@@ -88,7 +98,7 @@ class PlayerTestScene implements GameScene {
     this.rig.sync(s, this.player.currentHeight(), frameDt);
     this.cam.update(this.player, frameDt);
     for (const m of this.pingMarkers) m.rotation.y += frameDt * 2;
-    this.hud.textContent = `anim ${s.anim}  stamina ${s.stamina.toFixed(0)}  fuel ${s.fuel.toFixed(0)}  grounded ${s.grounded}\nWASD move · Shift sprint · Space jump · C crouch · Q dodge · F jetpack · RMB aim · V shoulder · Z ping · E interact`;
+    this.hud.textContent = `anim ${s.anim}  stamina ${s.stamina.toFixed(0)}  fuel ${s.fuel.toFixed(0)}  grounded ${s.grounded}\n${this.rig.character ? characterName(this.rig.character) : 'capsule (model loading or missing)'}  [ ] change character\nWASD move · Shift sprint · Space jump · C crouch · Q dodge · F jetpack · RMB aim · V shoulder · Z ping · E interact`;
   }
 }
 
