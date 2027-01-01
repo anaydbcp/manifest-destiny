@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HealthComponent, bus } from '../core';
+import { HealthComponent } from '../core/Health';
+import { bus } from '../core/EventBus';
 import { RAPIER } from './physics';
 import { DEFAULT_TUNING, type PlayerAnim, type PlayerInput, type PlayerState, type PlayerTuning } from './types';
 
