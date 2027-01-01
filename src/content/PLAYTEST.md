@@ -6,7 +6,7 @@ Run with 1 player offline and with 2+ players from the lobby. Note the build (co
 - [ ] New world starts on Thessa and plays the Thessa briefing before landing.
 - [ ] Each chain reveals one stage at a time; the 5 stages of each planet take about 30 minutes in total.
 - [ ] Thessa: 3 drone parts collect for the whole crew, the split-symbol door needs two players (solo route works), the ruin dungeon has a maze level and the Ruin Warden, the Beastlord fight, the beacon defense.
-- [ ] Obrun: the survey ship signal leads into the caves, the light-beam lock opens the shaft, the crew can split between the east and west dungeons, the twin wardens must die within 10 s of each other, the shaft hold.
+- [ ] Obrun: the survey ship signal leads into the caves, the light-beam lock opens the shaft, the crew can split between two dungeons, the twin wardens must die within 10 s of each other, the shaft hold.
 - [ ] Kessrel: factory stealth (patrol mechs raise the alarm), power routing through live wires, both guardian mechs, all three Titan phases and the climb-on finish.
 - [ ] After the Titan the ending vote opens for everyone; the tally updates; majority wins; ties go to the host.
 - [ ] Each ending starts its finale chain and ends on its own final screen.

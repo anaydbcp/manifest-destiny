@@ -4,6 +4,7 @@ import { net, type Json } from '../net';
 import { registerSaveable } from '../save';
 import { FINALE_CHAINS, nextPlanet } from '../content';
 import type {} from '../goons/events';
+import type {} from '../objectives/events';
 import type {} from '../ship';
 import { BRIEFINGS, CHOICE, ENDING_RADIO, FINAL_SCREENS, LORE, RADIO, type EndingChoice, type LoreEntry, type RadioLine } from './beats';
 
@@ -28,10 +29,6 @@ declare module '../core/EventBus' {
     // ---- inputs (host side): other folders emit these --------------------------------------
     /** Any story key: 'landed', 'crash', 'goons', a stage id ('thessa.4'), 'titanDefeated'… */
     'story:trigger': { key: string };
-    /** objectives/ emits when a stage is revealed. */
-    'story:stageStarted': { chainId: string; stageId: string };
-    /** objectives/ emits when a planet's chain is done (the finale chains count too). */
-    'story:planetConquered': { planet: string; chainId: string };
     /** A player picked up a lore item in the world (planets/ and dungeons/ place them). */
     'story:loreFound': { id: string; by?: string };
     // ---- outputs -----------------------------------------------------------------------------
@@ -71,8 +68,9 @@ export class StoryDirector {
       net.handle('story:vote', (a, from) => this.hostVote(from || 'local', (a as { choice: EndingChoice }).choice)),
       // Host-side inputs.
       bus.on('story:trigger', ({ key }) => this.onKey(key)),
-      bus.on('story:stageStarted', ({ stageId }) => this.onStage(stageId)),
-      bus.on('story:planetConquered', ({ planet, chainId }) => this.onConquered(planet, chainId)),
+      // objectives/ relays these to every machine; only the host acts.
+      bus.on('objectives:stageStarted', ({ stageId }) => { if (this.host) this.onStage(stageId); }),
+      bus.on('objectives:planetConquered', ({ planet, chain }) => this.onConquered(planet, chain)),
       bus.on('story:loreFound', ({ id }) => this.collectLore(id)),
       bus.on('goons:waveStarted', ({ wave }) => { if (wave === 1 && Math.random() < 0.35) this.onKey('goons'); }),
       bus.on('ship:destroyed', () => this.onKey('shipDestroyed')),
