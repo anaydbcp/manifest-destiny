@@ -162,6 +162,8 @@ class CombatTestScene implements GameScene {
     window.removeEventListener('keyup', this.onKeyUp);
     this.hud.remove();
     this.combat.dispose();
+    // Leave nothing behind, so the scene can be entered again.
+    for (const e of net.entities.all()) if (e.kind === PLAYER_KIND) net.entities.despawn(e.id);
   }
 
   private spawnFor(peerId: string, idx: number): void {
