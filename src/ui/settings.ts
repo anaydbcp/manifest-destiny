@@ -4,6 +4,12 @@ export interface Settings {
   masterVolume: number;
   sfxVolume: number;
   uiVolume: number;
+  ambienceVolume: number;
+  /** The music bus exists, but no music is approved yet. */
+  musicVolume: number;
+  /** Colorblind-safe ping and team colors (Okabe-Ito palette). */
+  colorblindSafe: boolean;
+  subtitles: boolean;
   mouseSensitivity: number;
   invertY: boolean;
   damageNumbers: boolean;
@@ -14,7 +20,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  masterVolume: 0.8, sfxVolume: 1, uiVolume: 0.7, mouseSensitivity: 1, invertY: false,
+  masterVolume: 0.8, sfxVolume: 1, uiVolume: 0.7, ambienceVolume: 0.6, musicVolume: 0.6, colorblindSafe: true, subtitles: true, mouseSensitivity: 1, invertY: false,
   damageNumbers: true, screenShake: true, friendlyFire: 1, fov: 70,
 };
 

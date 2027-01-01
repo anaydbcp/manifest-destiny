@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { safeColor } from './theme';
 import { bus } from '../core/EventBus';
 import { assets } from '../core/Assets';
 import { h, uiRoot } from './dom';
@@ -118,7 +119,7 @@ export class Hud {
   private addPing(id: string, p: [number, number, number], label = 'PING', color?: string, ttl = 8): void {
     this.pings.get(id)?.el.remove();
     const el = h('div.md-ping', null, label);
-    if (color) el.style.setProperty('--c', color);
+    el.style.setProperty('--c', safeColor(color));
     this.pingLayer.appendChild(el);
     this.pings.set(id, { el, point: new THREE.Vector3(...p), until: performance.now() + ttl * 1000 });
   }

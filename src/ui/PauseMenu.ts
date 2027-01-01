@@ -136,7 +136,7 @@ export class PauseMenu {
       }));
     let body: HTMLElement;
     if (this.tab === 'audio') {
-      body = h('div', null, slider('Master volume', 'masterVolume', 0, 1, 0.05), slider('Effects volume', 'sfxVolume', 0, 1, 0.05), slider('Interface volume', 'uiVolume', 0, 1, 0.05));
+      body = h('div', null, slider('Master volume', 'masterVolume', 0, 1, 0.05), slider('Effects volume', 'sfxVolume', 0, 1, 0.05), slider('Interface volume', 'uiVolume', 0, 1, 0.05), slider('Ambience volume', 'ambienceVolume', 0, 1, 0.05), slider('Music volume', 'musicVolume', 0, 1, 0.05), toggle('Subtitles', 'subtitles'));
     } else if (this.tab === 'controls') {
       const keys = h('div.keys', null, ...(Object.keys(ACTION_LABELS) as Action[]).map((a) => {
         const b = btn(this.listening === a ? 'Press a key…' : this.input.bindings[a].map(codeLabel).join(' / '), () => { this.listening = a; this.render(); });
@@ -146,7 +146,7 @@ export class PauseMenu {
         h('div.row', null, h('span'), btn('Reset keys', () => { this.input.resetBindings(); this.render(); })));
     } else {
       const host = this.isHost();
-      body = h('div', null, toggle('Damage numbers', 'damageNumbers'), toggle('Screen shake', 'screenShake'), slider('Field of view', 'fov', 55, 100, 1),
+      body = h('div', null, toggle('Damage numbers', 'damageNumbers'), toggle('Colorblind-safe colors', 'colorblindSafe'), toggle('Screen shake', 'screenShake'), slider('Field of view', 'fov', 55, 100, 1),
         slider(host ? 'Friendly fire (host)' : 'Friendly fire (host only)', 'friendlyFire', 0, 1, 0.05, !host));
     }
     this.panel.replaceChildren(h('h2', null, 'SETTINGS'), tabs, body, h('div', { style: 'margin-top:14px;display:flex;gap:8px;justify-content:flex-end' }, btn('Back', () => { this.tab = null; this.listening = null; this.render(); }), btn('Resume', () => this.resume(), 'primary')));
