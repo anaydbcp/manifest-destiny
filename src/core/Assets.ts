@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { toonGradient } from './Renderer';
 
 /** One entry in public/assets/manifest.json (written by the W1 asset-import card). */
 export interface AssetEntry {
@@ -37,6 +38,11 @@ export class AssetLoader {
   private gltfCache = new Map<string, Promise<GLTF>>();
   private texCache = new Map<string, Promise<THREE.Texture>>();
   readonly base = import.meta.env.BASE_URL;
+  /**
+   * Swap loaded models' PBR materials for banded toon ones, so GLB models shade like the
+   * `toonMaterial()` geometry built in code. Set before the first load to turn off.
+   */
+  toonModels = true;
 
   async loadManifest(url = `${this.base}assets/manifest.json`): Promise<AssetManifest> {
     try {
@@ -70,7 +76,10 @@ export class AssetLoader {
     const url = this.url(idOrPath);
     let p = this.gltfCache.get(url);
     if (!p) {
-      p = this.gltf.loadAsync(url);
+      p = this.gltf.loadAsync(url).then((g) => {
+        if (this.toonModels) toonify(g.scene);
+        return g;
+      });
       this.gltfCache.set(url, p);
     }
     return p;
@@ -106,6 +115,66 @@ export class AssetLoader {
     }
     return p;
   }
+}
+
+type PbrLike = THREE.Material & {
+  color?: THREE.Color;
+  map?: THREE.Texture | null;
+  emissive?: THREE.Color;
+  emissiveMap?: THREE.Texture | null;
+  emissiveIntensity?: number;
+  normalMap?: THREE.Texture | null;
+  alphaMap?: THREE.Texture | null;
+  aoMap?: THREE.Texture | null;
+  metalness?: number;
+};
+
+/** One toon material per source material, so shared materials stay shared. */
+export function toToonMaterial(src: THREE.Material): THREE.Material {
+  if (!(src instanceof THREE.MeshStandardMaterial) && !(src as THREE.MeshPhongMaterial).isMeshPhongMaterial && !(src as THREE.MeshLambertMaterial).isMeshLambertMaterial) return src;
+  const m = src as PbrLike;
+  const color = m.color ? m.color.clone() : new THREE.Color('#ffffff');
+  // Fully metallic PBR colours render much darker than their base colour; keep them a bit dim.
+  if ((m.metalness ?? 0) > 0.5) color.multiplyScalar(0.85);
+  const out = new THREE.MeshToonMaterial({
+    name: src.name,
+    color,
+    map: m.map ?? null,
+    emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0),
+    emissiveMap: m.emissiveMap ?? null,
+    emissiveIntensity: m.emissiveIntensity ?? 1,
+    normalMap: m.normalMap ?? null,
+    alphaMap: m.alphaMap ?? null,
+    aoMap: m.aoMap ?? null,
+    gradientMap: toonGradient,
+    transparent: src.transparent,
+    opacity: src.opacity,
+    alphaTest: src.alphaTest,
+    side: src.side,
+    vertexColors: src.vertexColors,
+    depthWrite: src.depthWrite,
+  });
+  out.userData = { ...src.userData };
+  return out;
+}
+
+/** Replace every mesh's PBR material under `root` with its toon twin. */
+export function toonify(root: THREE.Object3D): void {
+  const seen = new Map<THREE.Material, THREE.Material>();
+  const swap = (mat: THREE.Material): THREE.Material => {
+    let t = seen.get(mat);
+    if (!t) {
+      t = toToonMaterial(mat);
+      seen.set(mat, t);
+      if (t !== mat) mat.dispose();
+    }
+    return t;
+  };
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+  });
 }
 
 export function placeholder(color: THREE.ColorRepresentation = '#ff00ff'): THREE.Mesh {
