@@ -26,6 +26,10 @@ export class ColonyManager {
       bus.on('building:siteUnlocked', ({ planet, name }) => {
         if (!this.byPlanet(planet)) this.found(planet, name);
       }),
+      // Conquest unlocks the colony site at the landing zone (host; clients get the colony state).
+      bus.on('objectives:planetConquered', ({ planet }) => {
+        if (net.isAuthority && !this.byPlanet(planet)) this.found(planet);
+      }),
       bus.on('building:placed', () => (this.dirty = true)),
       bus.on('building:removed', () => (this.dirty = true)),
       bus.on('building:storage', () => (this.dirty = true)),

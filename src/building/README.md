@@ -8,7 +8,7 @@ Owned by the W9 colonies card (`feat/w9-colonies`). Host-authoritative. Raids be
 import { colonies, ColonyView } from '../building';
 
 colonies.attachNet();                                    // host answers build requests, clients mirror state
-bus.emit('building:siteUnlocked', { planet: 'planet.thessa' }); // objectives/ emits this on conquest: a site with a core
+bus.emit('building:siteUnlocked', { planet: 'planet.thessa' }); // a site with a core; `objectives:planetConquered` does the same on the host
 const c = colonies.byPlanet('planet.thessa')!;
 await colonies.request(c.id, 'turret', [3, 4]);          // any client; the host pays from colony storage
 colonies.setCrewPlanet('planet.obrun');                  // turrets defend alone elsewhere
