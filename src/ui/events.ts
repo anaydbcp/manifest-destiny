@@ -30,6 +30,8 @@ declare module '../core/EventBus' {
     'ui:goonMeter': { active: boolean; left: number; total: number; wave?: number; waves?: number };
     'ui:goonCleared': Record<string, never>;
     'ui:toast': { text: string; kind?: 'info' | 'good' | 'warn' | 'bad'; ms?: number };
+    /** A subtitle line (speaker optional). */
+    'ui:subtitle': { speaker?: string; text: string; ms?: number };
     'ui:prompt': { key: string; text: string } | null;
     'ui:pauseChanged': { paused: boolean };
     'ui:settingsChanged': { settings: import('./settings').Settings };
