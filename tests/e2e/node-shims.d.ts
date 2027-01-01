@@ -7,4 +7,3 @@ declare module 'node:worker_threads' {
   export const parentPort: Port | null;
   export const workerData: unknown;
 }
-declare const process: { on(ev: 'unhandledRejection', fn: (e: unknown) => void): void };
