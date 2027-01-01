@@ -14,6 +14,7 @@ import { GameSession } from './GameSession';
 import { Surface } from './Surface';
 import { installPlugins, type GamePluginHandle } from './plugins';
 import { bosses } from '../enemies/bosses';
+import { saves, SaveMenu } from '../save';
 
 
 /**
@@ -35,6 +36,8 @@ export class MainGameScene implements GameScene {
   private surface: Surface | null = null;
   private plugins: GamePluginHandle[] = [];
   private map!: MapScreen;
+  private saveMenu: SaveMenu | null = null;
+  private saveModal = false;
   private onFoot = false;
   private label = document.createElement('div');
   private offs: Array<() => void> = [];
@@ -72,11 +75,16 @@ export class MainGameScene implements GameScene {
       bus.on('landing:start', () => this.setFoot(false)),
     );
     this.session.begin();
+    // The host's world autosaves every 2 minutes and on landing, takeoff and stage completion.
+    if (saves.canSave) saves.startAutosave();
     if (!net.isOnline) void this.session.stations.claim('pilot');
   }
 
   exit(): void {
     window.removeEventListener('keydown', this.onKey);
+    saves.stopAutosave();
+    this.closeSaveMenu();
+    this.saveMenu?.el.remove();
     this.offs.forEach((f) => f());
     this.clearPlanet();
     this.landingPanel.dispose();
@@ -134,6 +142,22 @@ export class MainGameScene implements GameScene {
     if (on) this.game.input.lock();
   }
 
+  /** O: the host's worlds screen (new world, continue, load, save now, export, import). */
+  private toggleSaveMenu(): void {
+    if (this.saveMenu?.isOpen) return this.closeSaveMenu();
+    this.saveMenu ??= new SaveMenu();
+    bus.emit('ui:modal', { id: 'saves', open: true });
+    this.game.input.unlock();
+    void this.saveMenu.open();
+  }
+
+  private closeSaveMenu(): void {
+    if (!this.saveMenu) return;
+    if (this.saveMenu.isOpen) this.saveMenu.close();
+    bus.emit('ui:modal', { id: 'saves', open: false });
+    if (this.onFoot) this.game.input.lock();
+  }
+
   private toast(text: string): void {
     bus.emit('ui:toast', { text, kind: 'warn' });
   }
@@ -141,6 +165,7 @@ export class MainGameScene implements GameScene {
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || this.session.landing.local) return;
     const s = this.session;
+    if (e.code === 'KeyO') this.toggleSaveMenu();
     if (e.code === 'KeyM' && s.state.phase === 'orbit') this.map.toggle();
     if (e.code === 'KeyG' && s.state.phase === 'orbit') s.landing.request('landing').catch((err: Error) => this.toast(err.message));
     if (e.code === 'KeyT' && s.state.phase === 'planet') { this.setFoot(false); s.landing.request('takeoff').catch((err: Error) => this.toast(err.message)); }
@@ -180,6 +205,8 @@ export class MainGameScene implements GameScene {
     this.chase.update(s.ship.sim, dt);
     this.surface?.frame(alpha, dt);
     if (this.onFoot) this.ui.hud.frame(this.camera);
+    if (this.saveMenu && !this.saveMenu.isOpen && this.saveModal) { this.saveModal = false; this.closeSaveMenu(); }
+    if (this.saveMenu?.isOpen) this.saveModal = true;
     for (const pl of this.plugins) pl.frame?.(alpha, dt);
     this.stationPanel.frame(dt, this.onFoot ? null : s.stations.mySeat(), s.stations.isHopping());
     this.landingPanel.frame(dt);
@@ -187,7 +214,7 @@ export class MainGameScene implements GameScene {
     const seat = s.stations.mySeat();
     const planetName = s.state.planet.replace('planet.', '');
     this.label.textContent = s.landing.active ? '' : s.state.phase === 'orbit'
-      ? `Orbit over ${planetName} · ${seat ? STATION_LABEL[seat] : 'no seat'} · N next seat · M star map · G land`
+      ? `Orbit over ${planetName} · ${seat ? STATION_LABEL[seat] : 'no seat'} · N next seat · M star map · G land · O worlds`
       : s.state.phase === 'planet' ? `${planetName} · WASD move · LMB fire · R reload · E talk · hold E revive · G crash parts · I inventory · J workbench · H build · B ${this.onFoot ? 'board' : 'get out'} · T take off` : '';
   }
 }

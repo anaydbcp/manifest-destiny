@@ -10,3 +10,8 @@ Not wired yet: weather and world events (src/ambient/ has no code yet), space en
 ## Headless check
 With the room server running (`cd worker && npm run dev`), from the repo root in two shells:
 `ROLE=host node src/game/test/run.mjs` and `ROLE=client node src/game/test/run.mjs`. Both sit in seats, land on Thessa and reach stage 1; the client walks to a drone part and the host credits it.
+
+## Saves and the headless smoke run
+
+- The host's world autosaves every 2 minutes (and on landing, takeoff and stage completion through `save:request`). **O** opens the worlds screen (new world, continue, load, save now, export, import); only the host can save or load.
+- `npx vite build --ssr src/game/test/smoke.ts --outDir node_modules/.cache/game-smoke --emptyOutDir && node node_modules/.cache/game-smoke/smoke.js` runs the real `MainGameScene` with no browser: orbit, then Thessa, Obrun and Kessrel surfaces with every plugin, and back to orbit. It fails on any thrown error or `console.error` and checks the HUD and objective events.
