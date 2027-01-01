@@ -78,6 +78,8 @@ export class LootSystem {
         for (const x of v.extra) this.spawnDrop(x, 1 + Math.floor(this.rng() * 3), null, v.point);
       }),
       bus.on('loot:roll', (r) => this.roll(r.table, r.point, r.rolls ?? 1)),
+      // Goon attack cleared: the bonus crate, and extra rolls for a clean sweep (nobody downed).
+      bus.on('goons:reward', (r) => this.roll(r.lootTable, [r.at.x, r.at.y, r.at.z], r.reason === 'cleanSweep' ? 2 : 1)),
       bus.on('combat:salvageCache', (c) => {
         if (!net.isAuthority) return;
         const owner = c.ownerId.replace(/^pl:/, '');
