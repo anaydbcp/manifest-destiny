@@ -47,10 +47,30 @@ const FACTION_COLORS: Record<string, string> = {
 };
 
 export function behaviorFor(def: EnemyDefLike): EnemyBehavior {
-  if (def.behavior) return def.behavior;
+  switch (def.behavior) {
+    case 'melee':
+    case 'swarm':
+    case 'tank':
+    case 'boss':
+      return def.faction === 'wildlife' ? 'predator' : 'melee';
+    case 'ranged':
+    case 'flyer':
+      return 'ranged';
+    case 'passive':
+    case 'predator':
+      return def.behavior;
+  }
   if (def.faction === 'pirate') return 'ranged';
   if (def.faction === 'wildlife') return 'passive';
   return 'melee';
+}
+
+/** Damage multiplier for an element against this def (1 when not weak). */
+export function weaknessMult(def: EnemyDefLike, element: string | undefined): number {
+  const w = def.weaknesses;
+  if (!element || !w) return 1;
+  if (Array.isArray(w)) return w.includes(element) ? 1.5 : 1;
+  return (w as Partial<Record<string, number>>)[element] ?? 1;
 }
 
 export function resolveTuning(def: EnemyDefLike): ResolvedTuning {

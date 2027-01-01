@@ -4,7 +4,7 @@ import { Enemy } from './Enemy';
 import { EnemyGroup } from './groups';
 import { NavWorld } from './nav';
 import { think, startFlee, type BrainCtx } from './brain';
-import { getEnemyDef, resolveTuning } from './defs';
+import { getEnemyDef, resolveTuning, weaknessMult } from './defs';
 import { hpScale, countScale } from './scaling';
 import type { EnemyManagerState, EnemyNetState, EnemyState, EnemyTarget, SpawnOptions } from './types';
 import './events';
@@ -187,13 +187,13 @@ export class EnemyManager {
   }
 
   /**
-   * Host-side damage entry point for combat. `element` matching a def weakness does 1.5x.
+   * Host-side damage entry point for combat. `element` uses the def's weakness multiplier.
    * `source` should be the attacker's target id (e.g. a player id) so the enemy turns on them.
    */
   damage(enemyId: string, amount: number, source?: string, element?: string): number {
     const e = this.byId.get(enemyId);
     if (!e || e.isDead || !this.isHost) return 0;
-    const weak = element && e.def.weaknesses?.includes(element) ? 1.5 : 1;
+    const weak = weaknessMult(e.def, element);
     e.lastDamageSource = source;
     return e.health.takeDamage(amount * weak, source);
   }

@@ -26,10 +26,12 @@ export interface EnemyDefLike {
   speed: number;
   /** Damage per hit (melee) or per shot (ranged). */
   damage: number;
-  weaknesses?: readonly string[];
+  /** Element names (1.5x each) or element -> multiplier, as `EnemyDef` in src/data/ has it. */
+  weaknesses?: readonly string[] | Readonly<Partial<Record<string, number>>>;
   lootTable?: string;
 
-  behavior?: EnemyBehavior;
+  /** An AI behavior, or one of src/data/'s kinds ('swarm', 'tank', 'flyer', 'boss'), which map onto them. */
+  behavior?: EnemyBehavior | string;
   /** Metres. Melee reach or ranged engagement distance. */
   attackRange?: number;
   /** Seconds between attacks. */
