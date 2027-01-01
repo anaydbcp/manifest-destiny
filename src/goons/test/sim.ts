@@ -80,3 +80,27 @@ ok(d.quietLeft() === Infinity, 'no attacks during a boss fight');
 bus.emit('goons:bossFight', { active: false });
 bus.emit('combat:crewWiped', { at: 0 });
 ok(d.quietLeft() >= 4, 'crew wipe starts the quiet time');
+
+// 6. Other folders' triggers (FIX · crash landings, vaults, traps and colonies).
+const endNow = () => { d.reset(); enemies.clear(); step(30); };
+endNow();
+bus.emit('landing:goonPressure', { amount: 100, reason: 'crash', forceAttack: true, at: [0, 0, 0] });
+ok(d.active, 'a crash landing forces an attack');
+endNow();
+bus.emit('dungeons:goonAttack', { reason: 'trap:gas', point: [1, 0, 1] });
+ok(d.active, 'an always-trigger trap forces an attack');
+endNow();
+bus.emit('dungeons:vaultOpened', { dungeonId: 'd', lootTable: 'loot.x', rolls: 1, extra: [], point: [0, 0, 0] });
+ok(d.active, 'opening a vault forces an attack');
+endNow();
+for (let i = 0; i < 20; i++) bus.emit('building:goonPressure', { colony: 'c', amount: 20 });
+step(1);
+ok(d.active, 'colony building raises pressure into an attack');
+endNow();
+for (let i = 0; i < 20; i++) bus.emit('dungeons:goonPressure', { amount: 15, reason: 'trap:spikes' });
+step(1);
+ok(d.active, 'tripped traps raise pressure into an attack');
+endNow();
+bus.emit('objectives:stageStarted', { chain: 'c', stageId: 's', index: 0, type: 'kill', goonChance: 1 });
+step(1);
+ok(d.active, 'a stage with goonChance 1 starts an attack when the quiet time allows');

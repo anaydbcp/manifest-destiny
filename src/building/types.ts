@@ -47,7 +47,8 @@ export interface Piece {
   hp: number;
 }
 
-export type RaidSource = 'pirates' | 'natives' | 'goons';
+/** 'crew' is another host's crew (W12 PvP raids, src/building/raids/). */
+export type RaidSource = 'pirates' | 'natives' | 'goons' | 'crew';
 
 export interface Raid {
   id: string;

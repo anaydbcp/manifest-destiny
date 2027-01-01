@@ -113,10 +113,8 @@ export class Surface {
     colonies.setCrewPlanet(planetId);
     this.showColony();
     this.offs.push(
-      bus.on('objectives:planetConquered', ({ planet }) => {
-        if (net.isAuthority && planet === planetId) bus.emit('building:siteUnlocked', { planet });
-        setTimeout(() => this.showColony(), 0);
-      }),
+      // building/ founds the colony on objectives:planetConquered (host); show it once it exists.
+      bus.on('objectives:planetConquered', () => setTimeout(() => this.showColony(), 0)),
     );
 
     if (net.isAuthority) {

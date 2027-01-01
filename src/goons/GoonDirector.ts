@@ -147,8 +147,24 @@ export class GoonDirector {
       bus.on('enemies:enemyKilled', (k) => this.onKilled(k.enemyId, k.defId, k.position)),
       bus.on('enemies:despawned', ({ enemyId }) => this.forget(enemyId)),
       bus.on('enemies:attack', (a) => this.onGoonAttack(a.defId, a.targetId, a.hit, a.from, a.to)),
+      // Other folders' goon triggers: crash landings, dungeon traps and vaults, colony building,
+      // and objective stages with a goon chance.
+      bus.on('landing:goonPressure', ({ amount, forceAttack, at }) => {
+        if (forceAttack) this.force('crash', false, v3(at));
+        else this.addPressure('other', amount / (this.rules.weights.other || 1));
+      }),
+      bus.on('dungeons:goonPressure', ({ amount }) => this.addPressure('trap', amount / (this.rules.weights.trap || 1))),
+      bus.on('dungeons:goonAttack', ({ point }) => this.force('trap', false, v3(point))),
+      bus.on('dungeons:vaultOpened', ({ point }) => this.force('vault', true, v3(point))),
+      bus.on('building:goonPressure', ({ amount }) => this.addPressure('build', amount / (this.rules.weights.build || 1))),
+      bus.on('objectives:stageStarted', ({ goonChance }) => {
+        if (this.isHost && goonChance > 0 && this.rng() < goonChance) this.stageAttackPending = true;
+      }),
     );
   }
+
+  /** An objective stage rolled a goon attack; it starts as soon as the quiet time allows. */
+  private stageAttackPending = false;
 
   get isHost(): boolean {
     return net.isAuthority;
@@ -233,7 +249,10 @@ export class GoonDirector {
       if (allIdle) this.pressure += r.idlePerSecond * dt * r.weights.idle;
     }
     if (this.quietLeft() > 0) return;
-    if (this.pressure >= r.threshold) this.begin('pressure', false);
+    if (this.stageAttackPending) {
+      this.stageAttackPending = false;
+      this.begin('random', false);
+    } else if (this.pressure >= r.threshold) this.begin('pressure', false);
     else if (this.rng() < (r.randomPerMinute / 60) * dt) this.begin('random', false);
   }
 
@@ -448,10 +467,15 @@ export class GoonDirector {
     this.pending = null;
     this.phase = 'idle';
     this.pressure = 0;
+    this.stageAttackPending = false;
   }
 
   dispose(): void {
     this.offs.forEach((f) => f());
     this.offs = [];
   }
+}
+
+function v3(p: [number, number, number] | undefined): Vec3Like | undefined {
+  return p ? { x: p[0], y: p[1], z: p[2] } : undefined;
 }

@@ -8,7 +8,7 @@ Owned by the W9 colonies card (`feat/w9-colonies`). Host-authoritative. Raids be
 import { colonies, ColonyView } from '../building';
 
 colonies.attachNet();                                    // host answers build requests, clients mirror state
-bus.emit('building:siteUnlocked', { planet: 'planet.thessa' }); // objectives/ emits this on conquest: a site with a core
+bus.emit('building:siteUnlocked', { planet: 'planet.thessa' }); // a site with a core; `objectives:planetConquered` does the same on the host
 const c = colonies.byPlanet('planet.thessa')!;
 await colonies.request(c.id, 'turret', [3, 4]);          // any client; the host pays from colony storage
 colonies.setCrewPlanet('planet.obrun');                  // turrets defend alone elsewhere
@@ -42,6 +42,7 @@ const view = new ColonyView(c); scene.add(view.root); view.sync();
 
 - **Stability** drifts 3 points a minute toward a target: 60 plus defenses and habitats, plus a fifth of native reputation (`colony.reputation`, set by src/factions/), minus pirate pressure (`colony.piratePressure`, e.g. from a space tail), goon heat (`colony.goonHeat`, after goon attacks), broken defenses and a power shortfall.
 - **Raids** come every 3 to 11 minutes (sooner at low stability): goons when goon heat is high, natives when reputation is below -20, pirates otherwise. `building:raidWarning` comes 30 seconds ahead (the star map shows it). Raiders hit walls, then turrets, then other pieces, the core last. Turrets grind the raid down while the crew is away. When the crew is there, the real fight calls `colony.damageRaid(amount)`.
+- **Tails:** when the crew ignores a ship tailing them in space (`space:tailEscaped`), their newest standing colony gets a pirate raid 60 to 120 s later, with `building:raidWarning` 45 s ahead and `starmap:colonyWarning { kind: 'raid' }`.
 - **Losing a colony:** when the core falls, `building:colonyFallen` fires, the planet is back under native control, pieces are gone and half the storage is lost. `building:retakeAvailable { minutes: 10 }` lets objectives/ start the short retake chain, and `colony.retake()` puts a fresh core back.
 - **Beacons:** `colonies.beacons()` lists active colonies with a beacon, and `building:beaconChanged` fires when one appears or is lost. The star map (W10) uses it for fast travel.
 

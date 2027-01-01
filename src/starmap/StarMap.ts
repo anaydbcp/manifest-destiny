@@ -83,6 +83,8 @@ export class StarMap {
   constructor() {
     this.offs.push(
       bus.on('starmap:conquered', ({ planet }) => this.markConquered(planet)),
+      // Finishing a planet's objective chain (objectives/ relays it to every machine).
+      bus.on('objectives:planetConquered', ({ planet }) => this.markConquered(planet)),
       bus.on('starmap:colonyFounded', ({ colony }) => this.addColony(colony)),
       bus.on('starmap:colonyWarning', ({ colony, warning }) => this.warnColony(colony, warning.kind, warning.text)),
     );

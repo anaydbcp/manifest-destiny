@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "deploy": "npm run build && cd worker && npx wrangler deploy"
+    "deploy": "npm run build && cd worker && npm ci && npx wrangler deploy",
+    "deploy:check": "npm run build && cd worker && npm ci && npx wrangler deploy --dry-run --outdir .wrangler/dry-run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

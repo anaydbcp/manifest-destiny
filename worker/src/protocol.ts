@@ -42,6 +42,8 @@ export interface PeerInfo {
   id: string;
   name: string;
   isHost: boolean;
+  /** Joined with a raid ticket: a visiting raider from another host's world (W12 raids). */
+  raider?: boolean;
 }
 
 export type ErrorCode =
@@ -54,7 +56,8 @@ export type ErrorCode =
   | "too_large"
   | "reserved_type"
   | "unknown_peer"
-  | "not_host";
+  | "not_host"
+  | "bad_raid_ticket";
 
 /** WebSocket close codes the room uses (4000-4999 are free for applications). */
 export const CloseCode = {
@@ -66,6 +69,7 @@ export const CloseCode = {
   RoomNotFound: 4004,
   Kicked: 4005,
   BadHostKey: 4006,
+  BadRaidTicket: 4007,
 } as const;
 export type CloseCode = (typeof CloseCode)[keyof typeof CloseCode];
 
@@ -85,7 +89,11 @@ export type ServerMessage =
   | { type: "leave"; id: string; reason: "left" | "kicked" }
   | { type: "room_closed"; reason: "host_left" }
   | { type: "error"; code: ErrorCode; message: string; id?: string }
-  | { type: "pong" };
+  | { type: "pong" }
+  /** To the host only: another crew challenges this world to a colony raid. Answer over HTTP. */
+  | { type: "raid_challenge"; raid: import("./raids").RaidChallenge }
+  /** To the host only: a raid changed (a raider joined, it expired). */
+  | { type: "raid_update"; raid: import("./raids").RaidChallenge };
 
 /** Types a game message may not use, because the room sends or handles them. */
 export const RESERVED_TYPES: ReadonlySet<string> = new Set([
@@ -97,6 +105,8 @@ export const RESERVED_TYPES: ReadonlySet<string> = new Set([
   "ping",
   "pong",
   "kick",
+  "raid_challenge",
+  "raid_update",
 ]);
 
 /** Any game message: a JSON object with a string `type`. */

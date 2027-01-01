@@ -44,7 +44,7 @@ await starmap.request('obrun', 'safest'); // clients too (goes through hostCall)
 | `starmap:fastTravel` | beacon fast travel |
 | `starmap:changed` | any map state change |
 
-Other systems update the map by emitting `starmap:conquered { planet }` (objectives, when a chain ends), `starmap:colonyFounded { colony }` and `starmap:colonyWarning { colony, warning: { kind: 'raid' | 'request', text } }` (colonies, NPCs).
+Other systems update the map by emitting `starmap:conquered { planet }` (it also marks conquest on `objectives:planetConquered`, when a chain ends), `starmap:colonyFounded { colony }` and `starmap:colonyWarning { colony, warning: { kind: 'raid' | 'request', text } }` (colonies, NPCs).
 
 ## Save
 

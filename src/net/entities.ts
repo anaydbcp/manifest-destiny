@@ -123,7 +123,14 @@ export class EntityRegistry {
 
   /** Track an entity that this machine created itself (same id on every machine). */
   register(entity: NetEntity): void {
-    if (this.recs.has(entity.id)) throw new Error(`[net] entity id "${entity.id}" already exists`);
+    const prev = this.recs.get(entity.id);
+    if (prev?.spawned) throw new Error(`[net] entity id "${entity.id}" already exists`);
+    // A scene entered again (or another scene using the same id, like 'ship:crew') replaces the
+    // old registered copy instead of throwing. Registered entities are local, so no 'gone' is sent.
+    if (prev) {
+      this.recs.delete(entity.id);
+      this.pending.delete(entity.id);
+    }
     const rec = this.add(entity, false);
     const early = this.early.get(entity.id);
     if (early) {

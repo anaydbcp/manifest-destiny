@@ -168,6 +168,20 @@ export class Colony {
     return raid;
   }
 
+  /** Damage one piece (raiders' shots in a PvP raid, explosions). Destroying the core makes the colony fall. */
+  damagePiece(pieceId: string, amount: number): void {
+    if (this.state.status !== 'active' || amount <= 0) return;
+    const t = this.state.pieces.find((p) => p.id === pieceId);
+    if (!t) return;
+    t.hp -= amount;
+    if (t.hp > 0) return;
+    if (t.kind === 'core') return this.fall();
+    this.state.pieces = this.state.pieces.filter((p) => p !== t);
+    if (t.kind === 'turret' || t.kind === 'wall') this.brokenDefenses++;
+    bus.emit('building:pieceDestroyed', { colony: this.id, pieceId: t.id, kind: t.kind });
+    if (t.kind === 'beacon' && !this.count('beacon')) bus.emit('building:beaconChanged', { colony: this.id, planet: this.state.planet, beacon: false });
+  }
+
   /** Crew damage to the raid (from real combat when the crew is here). */
   damageRaid(amount: number): void {
     const r = this.state.raid;
