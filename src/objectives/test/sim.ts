@@ -7,6 +7,7 @@ import { bus } from '../../core/EventBus';
 import { enemies } from '../../enemies';
 import type { ObjectiveStageView } from '../../ui/events';
 import { ObjectiveRunner } from '../ObjectiveRunner';
+import { defs } from '../../data';
 
 const ok = (c: boolean, msg: string) => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}`); if (!c) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1; };
 const seen: Array<ObjectiveStageView | null> = [];
@@ -47,3 +48,23 @@ ok(enemies.all().some((e) => e.def.id === 'boss.thessa.rootmother'), 'boss stage
 const boss = enemies.all().find((e) => e.def.id === 'boss.thessa.rootmother')!;
 enemies.damage(boss.id, 1e7, 'test');
 ok(r.isDone && conquered === 1 && last() === null, 'killing the boss conquers the planet');
+
+// Real W7 / W9 events count toward puzzle and help-NPC stages (once each).
+{
+  defs.register('chain', { id: 'chain.test.events', planet: 'planet.thessa', name: 'Events', reward: 'loot.chain.thessa', stages: [
+    { id: 'ev.puzzle', type: 'puzzle', title: 'Solve two puzzles', targets: [{ id: 'puzzle.any', count: 2 }], reveal: '', checkpoint: false },
+    { id: 'ev.npc', type: 'npcQuest', title: 'Escort someone', targets: [{ id: 'npcQuest.escort', count: 1 }], reveal: '', checkpoint: false },
+  ] });
+  const t = new ObjectiveRunner({ crew: () => crew, save: false, chain: 'chain.test.events' });
+  r.dispose();
+  t.start();
+  bus.emit('puzzles:solved', { id: 'pz1', type: 'splitDoor', solo: false, reward: { lootRolls: 1, materials: 0 } } as never);
+  bus.emit('objectives:puzzleSolved', { id: 'pz1' });
+  ok(t.stageIndex === 0, 'the same puzzle reported twice counts once');
+  bus.emit('puzzles:solved', { id: 'pz2', type: 'memory', solo: true, reward: { lootRolls: 1, materials: 0 } } as never);
+  ok(t.stageIndex === 1, 'puzzles:solved completes a puzzle stage');
+  bus.emit('npcs:questDone', { id: 'q7', type: 'rescue', village: 'v1', people: 'veyari' } as never);
+  ok(t.stageIndex === 1, 'a rescue quest does not count for an escort target');
+  bus.emit('npcs:questDone', { id: 'q8', type: 'escort', village: 'v1', people: 'veyari' } as never);
+  ok(t.isDone, 'npcs:questDone completes a help-NPC stage');
+}
