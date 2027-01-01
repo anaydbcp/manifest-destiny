@@ -24,7 +24,8 @@ import {
   type SaveInfo,
   type ServerMessage,
 } from "./protocol";
-import { errorResponse, hashHostKey, json, randomPeerId, safeEqual } from "./util";
+import { errorResponse, hashHostKey, json, randomHostKey, randomPeerId, safeEqual } from "./util";
+import * as raids from "./raids";
 
 /** Kept on each socket with serializeAttachment, so it survives hibernation. */
 interface Attachment extends PeerInfo {
@@ -66,6 +67,12 @@ export class GameRoom extends DurableObject<Env> {
   // ---- RPC from the Worker ---------------------------------------------------------------
 
   /** Claim this room for a new host. Returns false if the code is already taken. */
+  /** Worker: is this the hash of this room's host key? (Proves a raider host owns its home room.) */
+  async checkHostKey(hostKeyHash: string): Promise<boolean> {
+    const stored = this.getMeta("host_key_hash");
+    return stored !== null && safeEqual(hostKeyHash, stored);
+  }
+
   async init(code: string, hostKeyHash: string): Promise<boolean> {
     if (this.getMeta("host_key_hash") !== null) return false;
     this.ctx.storage.transactionSync(() => {
@@ -87,6 +94,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (parts[0] === "saves") return this.handleListSaves(request);
     if (parts[0] === "save") return this.handleSave(request, parts[1] ?? DEFAULT_SAVE_SLOT);
+    if (parts[0] === "raid") return this.handleRaid(request, parts.slice(1));
     return errorResponse(404, "not_found", "Unknown room endpoint");
   }
 
@@ -115,6 +123,7 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     const key = url.searchParams.get("key");
+    const raidTicket = url.searchParams.get("raid");
     let wantsHost = false;
     if (key) {
       if (!safeEqual(await hashHostKey(key), storedHash)) {
@@ -135,8 +144,16 @@ export class GameRoom extends DurableObject<Env> {
       return refuse("room_full", CloseCode.RoomFull, `This room already has ${MAX_PLAYERS} players`);
     }
 
+    let raid: raids.RaidChallenge | null = null;
+    if (raidTicket && !wantsHost) {
+      const book = this.raidBook();
+      raid = raids.useTicket(book, raidTicket, Date.now());
+      if (!raid) return refuse("bad_raid_ticket", CloseCode.BadRaidTicket, "That raid ticket isn't valid or has been used");
+      this.saveRaidBook(book);
+    }
+
     const id = randomPeerId();
-    const me: Attachment = { id, name: cleanName(url.searchParams.get("name"), id), isHost: wantsHost };
+    const me: Attachment = { id, name: cleanName(url.searchParams.get("name"), id), isHost: wantsHost, ...(raid ? { raider: true } : {}) };
     this.ctx.acceptWebSocket(server, [wantsHost ? "host" : "client"]);
     server.serializeAttachment(me);
 
@@ -145,6 +162,7 @@ export class GameRoom extends DurableObject<Env> {
     send(server, { type: "welcome", code: roomCode, you: toPeerInfo(me), hostId, peers, maxPlayers: MAX_PLAYERS });
     const join = JSON.stringify({ type: "join", peer: toPeerInfo(me) } satisfies ServerMessage);
     for (const ws of open) trySend(ws, join);
+    if (raid && host) send(host, { type: "raid_update", raid: raids.view(raid, "defender") });
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -264,6 +282,90 @@ export class GameRoom extends DurableObject<Env> {
 
   private peer(ws: WebSocket): Attachment | null {
     return (ws.deserializeAttachment() as Attachment | null) ?? null;
+  }
+
+  // ---- Raids (W12) -----------------------------------------------------------------------
+
+  private raidBook(): raids.RaidBook {
+    return raids.parseBook(this.getMeta("raids"));
+  }
+
+  private saveRaidBook(book: raids.RaidBook): void {
+    this.setMeta("raids", JSON.stringify(book));
+  }
+
+  private hostSocket(): WebSocket | undefined {
+    return this.openSockets().find((ws) => this.peer(ws)?.isHost);
+  }
+
+  /** Raider requests come through the Worker, which checked the raider's own host key and set X-Raid-From. */
+  private async handleRaid(request: Request, rest: string[]): Promise<Response> {
+    const from = request.headers.get("X-Raid-From");
+    const now = Date.now();
+    const book = this.raidBook();
+    const reply = (r: raids.RaidChallenge | raids.RaidError, who: "raider" | "defender", status = 200): Response => {
+      if (raids.isRaidError(r)) return errorResponse(r.status, r.error, r.message);
+      this.saveRaidBook(book);
+      return json(raids.view(r, who), status);
+    };
+    const body = async (): Promise<Record<string, unknown>> => {
+      try {
+        const b: unknown = await request.json();
+        return b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
+      } catch {
+        return {};
+      }
+    };
+
+    // GET /raid: the defender host lists raids (polls for new challenges).
+    if (rest.length === 0 && request.method === "GET") {
+      const denied = await this.authorize(request);
+      if (denied) return denied;
+      raids.sweep(book, now);
+      this.saveRaidBook(book);
+      return json({ raids: book.raids.map((x) => raids.view(x, "defender")) });
+    }
+
+    // POST /raid: a raider host challenges this world.
+    if (rest.length === 0) {
+      if (request.method !== "POST") return errorResponse(405, "method_not_allowed", "Use GET or POST");
+      if (!from) return errorResponse(401, "raider_key_required", "Send X-Raider-Code and your own room's host key");
+      const host = this.hostSocket();
+      if (!host) return errorResponse(409, "host_offline", "That world's host isn't online, so it can't be raided now");
+      const b = await body();
+      const r = raids.challenge(book, { id: randomPeerId(), fromCode: from, fromName: b.name, crew: b.crew, ownCode: this.getMeta("code") ?? "" }, now);
+      if (!raids.isRaidError(r)) send(host, { type: "raid_challenge", raid: raids.view(r, "defender") });
+      return reply(r, "raider", 201);
+    }
+
+    const r = raids.find(book, rest[0]!);
+    if (!r) return errorResponse(404, "no_raid", "No raid with that id");
+    raids.sweep(book, now);
+
+    // GET /raid/<id>: either side polls.
+    if (rest.length === 1) {
+      if (request.method !== "GET") return errorResponse(405, "method_not_allowed", "Use GET");
+      if (from) return from === r.fromCode ? reply(r, "raider") : errorResponse(403, "not_your_raid", "That raid belongs to another crew");
+      const denied = await this.authorize(request);
+      return denied ?? reply(r, "defender");
+    }
+
+    if (request.method !== "POST") return errorResponse(405, "method_not_allowed", "Use POST");
+    const action = rest[1];
+    if (action === "collect") {
+      if (from !== r.fromCode) return errorResponse(403, "not_your_raid", "Only the raiding crew's host collects the loot");
+      return reply(raids.collect(book, r.id), "raider");
+    }
+    const denied = await this.authorize(request);
+    if (denied) return denied;
+    const b = await body();
+    if (action === "answer") {
+      const free = MAX_PLAYERS - this.openSockets().length;
+      return reply(raids.answer(book, r.id, b.accept, free, randomHostKey(), now), "defender");
+    }
+    if (action === "result") return reply(raids.finish(book, r.id, b.outcome, b.loot, now), "defender");
+    if (action === "claim") return reply(raids.claim(book, r.id, b.ticket, now), "defender");
+    return errorResponse(404, "not_found", "Unknown raid endpoint");
   }
 
   // ---- Saves -----------------------------------------------------------------------------
@@ -402,7 +504,7 @@ function isPeer(a: Attachment | null): a is Attachment {
 }
 
 function toPeerInfo(a: Attachment): PeerInfo {
-  return { id: a.id, name: a.name, isHost: a.isHost };
+  return a.raider ? { id: a.id, name: a.name, isHost: a.isHost, raider: true } : { id: a.id, name: a.name, isHost: a.isHost };
 }
 
 function cleanName(raw: string | null, id: string): string {

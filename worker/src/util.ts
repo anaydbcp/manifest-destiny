@@ -3,7 +3,7 @@ import { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from "./protocol";
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, X-Raider-Code",
   "Access-Control-Expose-Headers": "ETag, X-Save-Version, X-Save-Updated-At",
   "Access-Control-Max-Age": "86400",
 };
