@@ -26,7 +26,4 @@ export const CONTENT_ENEMIES: EnemyDef[] = [
   // ---- The Authority (finale, defiance ending) ----
   { id: 'enemy.authority.trooper', name: 'Authority Trooper', faction: 'authority', model: `${CHAR}.swat`, hp: 110, speed: 5, damage: 15, weaknesses: { void: 1.2 }, weakPointMult: 2, lootTable: 'loot.kessrel.common', behavior: 'ranged' },
   { id: 'enemy.authority.enforcer', name: 'Authority Enforcer Mech', faction: 'authority', model: `${MECH}.textured.mike`, hp: 800, speed: 3, damage: 30, weaknesses: { shock: 1.4 }, weakPointMult: 3, lootTable: 'loot.miniboss', behavior: 'tank' },
-  // ---- Goons that src/goons/ names but data/ didn't define ----
-  { id: 'enemy.goon.popper', name: 'Popper Goon', faction: 'goon', model: `${MON}.blob.pinkblob`, hp: 35, speed: 6.5, damage: 20, weaknesses: { cryo: 1.5 }, weakPointMult: 2, lootTable: 'loot.goon', behavior: 'swarm' },
-  { id: 'enemy.goon.mother', name: 'Goon Mother', faction: 'goon', model: `${MON}.big.bluedemon`, hp: 1500, speed: 2.5, damage: 30, weaknesses: { burn: 1.3, void: 1.3 }, weakPointMult: 3, lootTable: 'loot.goon.clear', behavior: 'boss' },
 ];

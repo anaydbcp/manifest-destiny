@@ -6,6 +6,7 @@ import '../content';
 import { StoryDirector } from './StoryDirector';
 import { StoryUi } from './StoryUi';
 import { LORE } from './beats';
+import type {} from '../objectives/events';
 
 /**
  * `?scene=story`: 1 / 2 / 3 play the Thessa, Obrun, Kessrel briefings, L finds the next lore
@@ -54,7 +55,7 @@ class StoryScene implements GameScene {
 
   private conquer(planet: string): void {
     const chain = { 'planet.thessa': 'chain.thessa', 'planet.obrun': 'chain.obrun', 'planet.kessrel': 'chain.kessrel' }[planet] ?? '';
-    bus.emit('story:planetConquered', { planet, chainId: chain });
+    bus.emit('objectives:planetConquered', { planet, chain, reward: '', at: { x: 0, y: 0, z: 0 } });
   }
 
   update(dt: number): void {
