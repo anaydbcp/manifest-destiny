@@ -48,6 +48,8 @@ export class Surface {
   private yaw = 0;
   private pitch = 0;
   private reviving: string | null = null;
+  private holdingInteract = false;
+  private hudT = 0;
   private offs: Array<() => void> = [];
 
   constructor(private scene: THREE.Scene, readonly planetId: string, seed: number) {
@@ -195,8 +197,17 @@ export class Surface {
         }
       }
       if (target !== this.reviving) { this.reviving = target; this.combat.setReviving(me.id, target); }
+      // Hold E at a boss (the Titan's core) / tap E to talk to a villager or use a quest object.
+      const hold = !!f.held.interact && !me.ctrl.state.downed;
+      if (hold !== this.holdingInteract) { this.holdingInteract = hold; bosses.interact(me.id, hold); }
+      if (f.pressed.interact && !target && !me.ctrl.state.downed) {
+        const p = me.ctrl.position;
+        void this.npcs.interact({ id: npcPlayerId(net.selfId), x: p.x, y: p.y, z: p.z });
+      }
       this.loot.autoPickup(me.ctrl.position);
     }
+    this.hudT -= dt;
+    if (this.hudT <= 0) { this.hudT = 0.1; this.emitHud(); }
     if (net.isAuthority && !net.isOnline) for (const p of this.players()) if (p.owner !== (net.selfId ?? undefined)) p.ctrl.step(dt);
     const players = this.players().map((p) => ({ id: npcPlayerId(p.owner), x: p.ctrl.position.x, y: p.ctrl.position.y, z: p.ctrl.position.z }));
     this.npcs.update(dt, players);
@@ -206,6 +217,18 @@ export class Surface {
     if (net.isAuthority) { this.planet.update(dt); colonies.update(dt); }
     this.world.step();
     for (const p of this.players()) this.combat.targets.setColliders(p.id, [p.ctrl.collider.handle]);
+  }
+
+  /** The HUD's vitals, ammo and team panel (ui/ listens), ten times a second. */
+  private emitHud(): void {
+    const me = this.me();
+    if (me) {
+      const t = me.ctrl.tuning, st = me.ctrl.state, sh = this.combat.targets.shields.get(me.id);
+      bus.emit('ui:vitals', { hp: me.ctrl.health.hp, maxHp: me.ctrl.health.maxHp, shield: sh?.value ?? 0, maxShield: sh?.max ?? 0, stamina: st.stamina, maxStamina: t.maxStamina, fuel: st.fuel, maxFuel: t.maxFuel });
+      const w = st.downed ? this.sidearm : this.rifle;
+      bus.emit('ui:ammo', { mag: w.mag, magSize: w.stats.magazine, reserve: Number.isFinite(w.reserve) ? w.reserve : undefined, gunName: w.def.name, reloading: w.reloading });
+    }
+    bus.emit('ui:team', { members: this.players().map((p) => ({ id: p.id, name: p.name, hp: p.ctrl.health.hp, maxHp: p.ctrl.health.maxHp, downed: this.combat.isDowned(p.id), self: p === me })) });
   }
 
   private shoot(me: SurfacePlayer, w: Weapon, aiming: boolean): void {
@@ -236,6 +259,8 @@ export class Surface {
 
   dispose(): void {
     this.offs.forEach((f) => f());
+    const me = this.me();
+    if (me && this.holdingInteract) bosses.interact(me.id, false);
     for (const p of this.players()) if (net.isAuthority) net.entities.despawn(p.id);
     bosses.clear();
     enemies.clear();
