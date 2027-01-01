@@ -165,3 +165,19 @@ doesn't say outright that the 20:1 ratio applies on the Free plan; if it doesn't
 much sooner. Batching several inputs per message, or a lower input rate, stretches it; the paid
 plan removes it. Duration is not the bottleneck: an active room is about 450 GB-s an hour, so the
 daily 13,000 GB-s covers about 29 room-hours.
+
+
+## Colony raids (W12)
+
+| Route | Who | Does |
+| --- | --- | --- |
+| `POST /room/<code>/raid` `{ name, crew }` | raider host: `X-Raider-Code: <home code>` and `Authorization: Bearer <home host key>` | challenge that world (its host must be online) |
+| `GET /room/<code>/raid` | defender host key | list raids (poll for challenges) |
+| `GET /room/<code>/raid/<id>` | raider host (as above) or defender host key | raid status; the raiders see the ticket after accept |
+| `POST /room/<code>/raid/<id>/answer` `{ accept }` | defender host key | accept (needs room for the crew) or decline |
+| `POST /room/<code>/raid/<id>/claim` `{ ticket }` | defender host key | check a joined raider's ticket (one use per raider) |
+| `POST /room/<code>/raid/<id>/result` `{ outcome, loot }` | defender host key | `defended` or `fallen`, loot is `mat.*`/`res.*` counts only |
+| `POST /room/<code>/raid/<id>/collect` | raider host (as above) | take the loot home, once |
+| `GET /room/<code>/ws?raid=<ticket>` | raiders | join as a raider (`PeerInfo.raider`) |
+
+The Worker checks the raider's key against the raider's own room (`GameRoom.checkHostKey`) and forwards only `X-Raid-From: <home code>`, so the raider's key never reaches the defender's room. The room pushes `raid_challenge` and `raid_update` (reserved types) to its host. Raids live in the meta table as JSON (`raids.ts`, pure logic): challenges expire after 2 minutes, tickets 5 minutes after accept, and a live raid counts as defended after 20 minutes.
